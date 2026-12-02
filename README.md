@@ -6,7 +6,7 @@
 <p align="center">A VSCodium editor in kagan's right panel</p>
 
 <p align="center">
-  <a href="#install">Install</a> · <a href="docs/limits.md">Guide</a> · <a href="https://kagan.sh">kagan.sh</a>
+  <a href="#install">Install</a> · <a href="#usage">Guide</a> · <a href="https://kagan.sh">kagan.sh</a>
 </p>
 
 <p align="center">
@@ -19,13 +19,13 @@ VSCodium is a plugin for [kagan](https://kagan.sh). It shows a VSCodium editor i
 
 ## Install
 
+1. Install VSCodium.
+2. In VSCodium, run **Shell Command: Install 'codium' command in PATH**.
+3. Run this command:
+
 ```bash
 kg plugin install kagan-sh/vscodium
 ```
-
-1. Install VSCodium.
-2. In VSCodium, run **Shell Command: Install 'codium' command in PATH**.
-3. Run the command above.
 
 Approve these powers:
 
@@ -56,7 +56,9 @@ Approve these powers:
 | `line` | Optional. A whole number, 1 or more. |
 | `column` | Optional. It needs `line`. |
 
-- The tool refuses a path outside those folders. It also refuses a path that leaves them through a link.
+- The tool refuses a path outside those folders.
+- On macOS and Linux, it also refuses a path that leaves them through a link.
+- On Windows, the check keeps the path as written. The editor follows a link or junction inside the folder, so a file behind the link can open.
 - If the thread is not on screen, the file opens when the panel is shown next. The plugin keeps one request per thread for 10 minutes.
 - The tool answers with the file and the position that it opened.
 
@@ -66,7 +68,7 @@ Approve these powers:
 | --- | --- | --- |
 | macOS | Yes | The editor keeps its theme and window state on macOS 14 or later. |
 | Linux | Yes | The editor starts with its default theme at each open. |
-| Windows | Yes | Windows has no `realpath`. The plugin reads the path as written, so a link inside a folder is not followed. |
+| Windows | Yes | The plugin reads a path as written. The editor follows a link or junction inside the folder, so a file behind it can open, and a missing folder opens empty. The editor starts with its default theme at each open. |
 
 ## Docs
 

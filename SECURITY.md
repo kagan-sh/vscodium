@@ -10,7 +10,8 @@ The plugin asks for these powers and no others:
 - Talk to 127.0.0.1 on ports 47321 to 47323.
 - Read the `process` and `threads` areas.
 
-The plugin does not read your files, your environment, or your network beyond those ports. kagan shows these powers on the install screen before you approve them.
+The plugin does not open your files itself. It does not read your environment, or your network
+beyond those ports. kagan shows these powers on the install screen before you approve them.
 
 ## The editor server
 

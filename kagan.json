@@ -4,7 +4,7 @@
   "version": "0.4.0",
   "kagan": ">=0.1.0",
   "entry": "main.js",
-  "instructions": "The VSCodium panel sits on the right. It starts one local editor and shows that page for the thread on screen. editor_open takes a path relative to the thread's folder, or an absolute path inside it. An absolute path also opens when it sits in another project or environment the window lists, or in a git worktree of one; every other path is refused, and so is a relative path that climbs out, through a link or otherwise. Pass line to jump to that line, and column to move across the line. If the thread is on screen, the panel opens. If it is off screen, the file opens the next time this panel is shown. Only the latest request per thread is kept, for 10 minutes. On Windows the plugin reads a path as written and does not follow a link. kg vscodium open [--environment <id>] [<folder>] opens the panel for a folder instead of the thread on screen.",
+  "instructions": "The VSCodium panel sits on the right. It starts one local editor and shows that page for the thread on screen. editor_open takes a path relative to the thread's folder, or an absolute path inside it. An absolute path also opens when it sits in another project or environment the window lists, or in a git worktree of one; every other path is refused, and so is a relative path that climbs out. On macOS and Linux a link that leads out is also refused. On Windows the check keeps the path as written, and the editor follows a link or junction inside the folder. Pass line to jump to that line, and column to move across the line. If the thread is on screen, the panel opens. If it is off screen, the file opens the next time this panel is shown. Only the latest request per thread is kept, for 10 minutes. kg vscodium open [--environment <id>] [<folder>] opens the panel for a folder instead of the thread on screen.",
   "powers": {
     "run": [{ "program": "codium" }, { "program": "realpath" }, { "program": "git" }],
     "fetch": [
@@ -43,7 +43,7 @@
   "tools": [
     {
       "name": "editor_open",
-      "description": "Open a file in the VSCodium panel, optionally at a line and column. A relative path is inside the thread's folder; an absolute path may also be inside another environment the window lists, or a git worktree of one. Every other path is refused. If the thread is on screen, the panel opens. If it is off screen, the file opens the next time the panel is shown. Replies with whether it opened.",
+      "description": "Open a file in the VSCodium panel, optionally at a line and column. A relative path is inside the thread's folder; an absolute path may also be inside another environment the window lists, or a git worktree of one. Every other path is refused. On macOS and Linux a link that leads out is refused; on Windows the check keeps the path as written. If the thread is on screen, the panel opens. If it is off screen, the file opens the next time the panel is shown. Replies with whether it opened.",
       "input": "schemas/editor_open.json",
       "scope": "all"
     }
