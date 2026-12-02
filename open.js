@@ -72,7 +72,7 @@ export function laterText(where) {
  *   request: { path?: unknown, line?: unknown, column?: unknown },
  *   folder: string,
  *   otherFolders: () => Promise<string[]>,
- *   realpathOf: (path: string) => Promise<string | null>,
+ *   realpathOf: ((path: string) => Promise<string | null>) | null,
  *   onScreen: (threadId: string) => boolean,
  *   show: () => Promise<void>,
  *   queue: { put(threadId: string, value: OpenSpec): void },

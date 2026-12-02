@@ -120,7 +120,7 @@ function controlledStarts(answering = new Set()) {
     stuck,
     ports: [FIRST_PORT, FIRST_PORT + 1],
     launch: (port) => {
-      const attempt = { port, token: 'a'.repeat(32), promise: null };
+      const attempt = { port, token: 'a'.repeat(32), startedAt: 0, promise: null };
       launched.push(attempt);
       mostAlive = Math.max(mostAlive, launched.filter((item) => !ended.has(item)).length);
       return attempt;
@@ -164,7 +164,7 @@ test('when the kept process has ended, a new start is allowed, and still only on
 });
 
 test('an ended start says which plain kind it was, and keeps the reason for the log', () => {
-  const attempt = { port: FIRST_PORT, token: 'b'.repeat(32), promise: null };
+  const attempt = { port: FIRST_PORT, token: 'b'.repeat(32), startedAt: 0, promise: null };
   assert.equal(endedFailure(attempt, { error: new Error('spawn codium ENOENT: not found') }).kind, 'missing');
   assert.equal(endedFailure(attempt, { error: new Error('program codium is not granted for run') }).kind, 'denied');
   assert.equal(endedFailure(attempt, { result: { exitCode: 1, stdout: '', stderr: 'EADDRINUSE 47321' } }).kind, 'port');

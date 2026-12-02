@@ -1,7 +1,7 @@
 // The address the panel loads: one VSCodium page for one folder, with a file to open.
 
 import { openPosition } from './open.js';
-import { isAbsolute, normalPath } from './paths.js';
+import { isAbsolute, normalPath, windowsPath } from './paths.js';
 
 /**
  * The page reads `folder` and `payload` once, at startup.
@@ -22,7 +22,7 @@ export function editorPageUrl(options) {
   }
   // The folder says which system wrote these paths, and a Windows path is written with forward
   // slashes in an address.
-  const windows = /^[a-zA-Z]:/.test(folder) || folder.includes('\\');
+  const windows = windowsPath(folder);
   const forward = (path) => (windows ? path.replaceAll('\\', '/') : path);
   const url = new URL(`http://127.0.0.1:${port}/`);
   url.searchParams.set('tkn', token);

@@ -15,7 +15,7 @@ export function isAbsolute(path) {
  * @param {string} path
  * @returns {boolean} whether the path is written the Windows way
  */
-function windowsPath(path) {
+export function windowsPath(path) {
   return path.includes('\\') || /^[a-zA-Z]:/.test(path);
 }
 
@@ -99,7 +99,7 @@ function pathInsideAny(folders, file) {
  * @param {unknown} file
  * @param {((path: string) => Promise<string | null>) | null} realpathOf answers null when the path
  *   does not resolve, and is null itself on a system without `realpath`: the path is then judged as
- *   written, so a link is not followed and a missing file opens as an empty editor.
+ *   written, so the check does not resolve a link, and a missing file opens as an empty editor.
  * @param {string[]} [also] other folders an absolute path may open in
  * @returns {Promise<string>} the path to open
  * @throws when the path is empty, has a line break, is missing, or is outside every allowed folder
