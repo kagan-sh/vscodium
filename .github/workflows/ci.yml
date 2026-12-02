@@ -47,6 +47,7 @@ jobs:
           dpkg-deb -x "$RUNNER_TEMP/kagan.deb" "$RUNNER_TEMP/kagan"
       - name: Check the plugin
         env:
-          KG_NO_START: "1"
-          KG_SOCKET: ""
-        run: xvfb-run -a "$RUNNER_TEMP/kagan/usr/bin/kg" plugin check .
+          KG_DATA_DIR: ${{ runner.temp }}/kagan-data
+        run: >-
+          xvfb-run -a sh -c '"$0" plugin check .; code=$?; "$0" window quit; exit $code'
+          "$RUNNER_TEMP/kagan/usr/bin/kg"
