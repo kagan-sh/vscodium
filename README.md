@@ -32,7 +32,7 @@ Approve these powers:
 | Power | Why |
 | --- | --- |
 | Runs `codium` | Starts the editor server. |
-| Runs `realpath` | Finds where a file really is. macOS and Linux only. |
+| Runs `realpath` | Finds where a file really is. Windows has no `realpath`. |
 | Runs `git` | Lists the worktrees of your folders. |
 | Talks to 127.0.0.1, ports 47321 to 47323 | Checks that the server is up. |
 | Areas `process` and `threads` | Starts `codium` and reads the folder of a thread. |
