@@ -1,6 +1,8 @@
 // Which folder the panel shows: the thread on screen, or the folder it was opened for.
 // Pure helpers with no kagan imports, so `node --test` can run them.
 
+import { isAbsolute } from './paths.js';
+
 /** @typedef {{ request: string, path: string }} PanelRequest */
 /** @typedef {{ folder: string, threadId: string | null }} Pin */
 /** @typedef {{ pin: Pin | null, honoured: string }} TargetState */
@@ -15,7 +17,7 @@ export function panelRequest(props) {
   if (props === null || typeof props !== 'object') return null;
   const { path, request } = /** @type {{ path?: unknown, request?: unknown }} */ (props);
   if (typeof request !== 'string' || request === '') return null;
-  if (typeof path !== 'string' || !path.startsWith('/')) return null;
+  if (typeof path !== 'string' || !isAbsolute(path)) return null;
   return { request, path };
 }
 

@@ -3,11 +3,10 @@
 import { v_flex } from 'gpui-base';
 import { View, div } from 'gpui-kit';
 import { KgButton, WebView } from 'gpui-component';
-import proc from 'process';
 import { context, log, onContextChanged } from 'kagan/host';
 import { editorPageUrl } from './page.js';
 import { panelRequest, pinState } from './target.js';
-import { NO_THREAD, ONLY_MACOS, STARTING, pageOnThisSystem, panelText, plainError } from './text.js';
+import { NO_THREAD, STARTING, panelText, plainError } from './text.js';
 import { ensureServer, detailOf, kindOf, listenServer, pending } from './runtime.js';
 import { threadFolder } from './workspace.js';
 
@@ -138,10 +137,6 @@ export class OpenPanel extends View {
       if (!fresh()) return null;
       return this.settleTarget(result);
     };
-    if (!pageOnThisSystem(proc.platform)) {
-      this.idle(ONLY_MACOS);
-      return;
-    }
     const first = await target();
     if (!first) return;
     this.failed = false;

@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { pathInside, resolveOpenPath, worktreeFolders } from '../paths.js';
+import { isAbsolute, normalPath, pathInside, resolveOpenPath, worktreeFolders } from '../paths.js';
 
 const workspace = '/bb/worktrees/thr_a/frontend';
 const platform = '/bb/worktrees/thr_b/platform';
@@ -21,6 +21,39 @@ test('pathInside keeps a path in its folder and refuses anything that climbs out
   assert.equal(pathInside(workspace, '/etc/passwd'), null);
   assert.equal(pathInside(workspace, `${workspace}-other/src/a.ts`), null);
   assert.equal(pathInside('relative', 'src/a.ts'), null);
+});
+
+const windows = 'C:\\work\\threads\\thr_a\\frontend';
+
+test('a Windows path is inside its folder, written with either separator', () => {
+  assert.equal(pathInside(windows, 'src\\a.ts'), `${windows}\\src\\a.ts`);
+  assert.equal(pathInside(windows, `${windows}\\src\\a.ts`), `${windows}\\src\\a.ts`);
+  assert.equal(pathInside(windows, 'C:/work/threads/thr_a/frontend/src/a.ts'), `${windows}\\src\\a.ts`);
+  assert.equal(pathInside(windows, 'src/../src/a.ts'), `${windows}\\src\\a.ts`);
+  assert.equal(pathInside(windows, '..\\thr_b\\platform\\src\\a.ts'), null);
+  assert.equal(pathInside(windows, `${windows}-257\\src\\a.ts`), null);
+  assert.equal(pathInside('C:\\work', 'D:\\other\\a.ts'), null);
+});
+
+test('a Windows path compares without case, as that file system does', () => {
+  assert.equal(pathInside('C:\\Work\\Threads', 'c:\\work\\threads\\src\\a.ts'), 'c:\\work\\threads\\src\\a.ts');
+});
+
+test('a shared folder is checked like any other', () => {
+  assert.equal(pathInside('\\\\server\\share\\thr_a', 'src\\a.ts'), '\\\\server\\share\\thr_a\\src\\a.ts');
+  assert.equal(pathInside('\\\\server\\share\\thr_a', '\\\\server\\share\\thr_b\\a.ts'), null);
+});
+
+test('a path is told apart from a relative one, whatever the system writes', () => {
+  assert.equal(isAbsolute('/work/a'), true);
+  assert.equal(isAbsolute('C:\\work'), true);
+  assert.equal(isAbsolute('C:/work'), true);
+  assert.equal(isAbsolute('\\\\server\\share'), true);
+  assert.equal(isAbsolute('src/a.ts'), false);
+  assert.equal(isAbsolute('C:relative'), false);
+  assert.equal(normalPath('C:\\work\\..\\work\\.\\src\\a.ts'), 'C:\\work\\src\\a.ts');
+  assert.equal(normalPath('/work/../work/src/a.ts'), '/work/src/a.ts');
+  assert.equal(normalPath('/../etc/passwd'), '/../etc/passwd');
 });
 
 const disk = (entries) => async (file) => (file in entries ? entries[file] : null);
@@ -135,6 +168,19 @@ test('a real dangling link to a missing outside folder is refused, even after th
   } finally {
     await rm(base, { recursive: true, force: true });
   }
+});
+
+test('a Windows file opens as written, because there is no realpath to ask', async () => {
+  assert.equal(await resolveOpenPath(windows, 'src\\a.ts', null), `${windows}\\src\\a.ts`);
+  assert.equal(await resolveOpenPath(windows, 'SRC\\A.ts', null), `${windows}\\SRC\\A.ts`);
+  await assert.rejects(resolveOpenPath(windows, '..\\thr_b\\platform\\src\\a.ts', null), /leaves this thread's folder/);
+  await assert.rejects(resolveOpenPath(windows, 'D:\\secrets\\a.ts', null), /is outside this thread's folder/);
+});
+
+test('without realpath the check reads the path as written, so a Windows link is not followed', async () => {
+  const link = disk({ [windows]: windows, [`${windows}\\link\\a.ts`]: 'D:\\secrets\\a.ts' });
+  assert.equal(await resolveOpenPath(windows, 'link\\a.ts', null), `${windows}\\link\\a.ts`);
+  await assert.rejects(resolveOpenPath(windows, 'link\\a.ts', link), /is outside this thread's folder/);
 });
 
 test('a real existing file inside the thread folder opens', async () => {

@@ -60,6 +60,14 @@ test('server files stay in the plugin data folder', () => {
   assert.throws(() => serverFolders(undefined), /data folder is missing/);
 });
 
+test('a Windows data folder is used as the system writes it', () => {
+  assert.deepEqual(serverFolders('C:\\Users\\me\\AppData\\kagan\\plugins\\dev.kagan.vscodium\\data'), {
+    dataDir: 'C:\\Users\\me\\AppData\\kagan\\plugins\\dev.kagan.vscodium\\data\\server',
+    cliDir: 'C:\\Users\\me\\AppData\\kagan\\plugins\\dev.kagan.vscodium\\data\\cli',
+  });
+  assert.deepEqual(serveWebArgs({ port: 47321, token, dataDir: 'C:\\data' }).slice(-2), ['--server-data-dir', 'C:\\data']);
+});
+
 test('the saved port is tried first when it is granted, then the rest once each', () => {
   assert.deepEqual(portOrder(FIRST_PORT + 2), [FIRST_PORT + 2, FIRST_PORT, FIRST_PORT + 1]);
   assert.equal(portOrder(FIRST_PORT).length, PORT_SPAN);

@@ -1,6 +1,8 @@
 // Starting, checking and describing the local `codium serve-web` process.
 // Pure helpers with no kagan imports, so `node --test` can run them.
 
+import { isAbsolute, normalPath } from './paths.js';
+
 /** How long `codium serve-web` may run. Unloading the plugin stops it sooner. */
 export const HOLD_MS = 365 * 24 * 60 * 60 * 1000;
 
@@ -170,7 +172,7 @@ export function serveWebArgs(options) {
    */
   const addDir = (flag, value, label) => {
     if (value === undefined || value === null || value === '') return;
-    if (typeof value !== 'string' || !value.startsWith('/')) {
+    if (typeof value !== 'string' || !isAbsolute(value)) {
       throw new Error(`The ${label} folder must be an absolute path.`);
     }
     args.push(flag, value);
@@ -200,13 +202,13 @@ export function portOrder(saved) {
  * @throws when the plugin data folder is missing
  */
 export function serverFolders(dataDir) {
-  if (typeof dataDir !== 'string' || !dataDir.startsWith('/')) {
+  if (typeof dataDir !== 'string' || !isAbsolute(dataDir)) {
     throw new Error('The plugin data folder is missing.');
   }
-  const base = dataDir.replace(/\/+$/, '');
+  const base = dataDir.replace(/[\\/]+$/, '');
   return {
-    dataDir: `${base}/server`,
-    cliDir: `${base}/cli`,
+    dataDir: normalPath(`${base}/server`),
+    cliDir: normalPath(`${base}/cli`),
   };
 }
 

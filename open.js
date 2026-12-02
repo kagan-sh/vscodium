@@ -1,7 +1,7 @@
 // What one editor_open asks for, and what happens to it: open now, queue for the panel, or refuse.
 // Pure helpers with no kagan imports.
 
-import { resolveOpenPath } from './paths.js';
+import { isAbsolute, resolveOpenPath } from './paths.js';
 import { PENDING_MS } from './pending.js';
 
 /** @typedef {{ path: string, line?: number, column?: number }} OpenSpec */
@@ -82,7 +82,7 @@ export function laterText(where) {
  * @throws when the path or position is refused, or the panel cannot be opened
  */
 export async function openFile(env) {
-  const asks = typeof env.request.path === 'string' && env.request.path.trim().startsWith('/');
+  const asks = typeof env.request.path === 'string' && isAbsolute(env.request.path.trim());
   const file = await resolveOpenPath(env.folder, env.request.path, env.realpathOf, asks ? await env.otherFolders() : []);
   const position = openPosition(env.request.line, env.request.column);
   const where = openedWhere(file, position.line, position.column);

@@ -5,8 +5,6 @@ import { isNotGranted } from './server.js';
 
 export const STARTING = 'Starting VSCodium. The first start can take a few minutes.';
 
-export const ONLY_MACOS = 'This page works on macOS only for now.';
-
 export const NO_THREAD = 'Open a thread first. There is no workspace to open.';
 
 export const STARTUP_TIMEOUT = 'VSCodium took too long to start. Press Try again.';
@@ -30,15 +28,6 @@ const PANEL_TEXT = {
  */
 export function panelText(kind) {
   return PANEL_TEXT[kind];
-}
-
-/**
- * @param {string} platform
- * @returns {boolean}
- */
-export function pageOnThisSystem(platform) {
-  // Node says darwin. This runtime says macos.
-  return platform === 'darwin' || platform === 'macos';
 }
 
 /**

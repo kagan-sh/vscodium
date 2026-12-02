@@ -38,6 +38,21 @@ test('a file name with # ? % or : stays part of the file name', () => {
   assert.equal(new URL(address).search, '');
 });
 
+test('a Windows folder and file become the address VSCodium reads', () => {
+  const url = new URL(editorPageUrl({
+    port: 47321,
+    token,
+    folder: 'C:\\work\\app',
+    file: 'C:\\work\\app\\src\\a.js',
+    line: 42,
+  }));
+  assert.equal(url.searchParams.get('folder'), 'C:/work/app');
+  assert.deepEqual(JSON.parse(url.searchParams.get('payload') ?? ''), [
+    ['openFile', 'vscode-remote://127.0.0.1:47321/c%3A/work/app/src/a.js:42'],
+    ['gotoLineMode', 'true'],
+  ]);
+});
+
 test('a page with no workspace is refused', () => {
   assert.throws(() => editorPageUrl({ port: 47321, token, folder: '' }), /no workspace folder/);
 });

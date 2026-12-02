@@ -1,6 +1,7 @@
 // The address the panel loads: one VSCodium page for one folder, with a file to open.
 
 import { openPosition } from './open.js';
+import { isAbsolute, normalPath } from './paths.js';
 
 /**
  * The page reads `folder` and `payload` once, at startup.
@@ -16,19 +17,26 @@ export function editorPageUrl(options) {
     throw new Error('The port must be a whole number from 1 to 65535.');
   }
   if (typeof token !== 'string' || token === '') throw new Error('The connection token is missing.');
-  if (typeof folder !== 'string' || !folder.startsWith('/')) {
+  if (typeof folder !== 'string' || !isAbsolute(folder)) {
     throw new Error('This thread has no workspace folder yet.');
   }
   const url = new URL(`http://127.0.0.1:${port}/`);
   url.searchParams.set('tkn', token);
-  url.searchParams.set('folder', folder);
+  // The page reads this as a path, and a Windows one is written with forward slashes there.
+  url.searchParams.set('folder', normalPath(folder).replaceAll('\\', '/'));
   if (file !== undefined && file !== null && file !== '') {
-    if (typeof file !== 'string' || !file.startsWith('/')) {
-      throw new Error('Give an absolute path that starts with "/".');
+    if (typeof file !== 'string' || !isAbsolute(file)) {
+      throw new Error('Give an absolute path.');
     }
     const position = openPosition(line, column);
     // Each segment is encoded alone, so # and ? stay part of the name and / keeps its place.
-    let target = file.split('/').map((segment) => encodeURIComponent(segment)).join('/');
+    // A Windows drive is its own segment, in lower case, as VSCodium writes its own file addresses.
+    const segments = normalPath(file)
+      .replaceAll('\\', '/')
+      .split('/')
+      .filter(Boolean)
+      .map((segment) => (/^[a-zA-Z]:$/.test(segment) ? segment.toLowerCase() : segment));
+    let target = `/${segments.map((segment) => encodeURIComponent(segment)).join('/')}`;
     if (position.line !== undefined) {
       target += `:${position.line}`;
       if (position.column !== undefined) target += `:${position.column}`;
