@@ -153,7 +153,9 @@ function realpathProgram(target) {
   });
 }
 
-test('a real dangling link to a missing outside folder is refused, even after that folder appears', async () => {
+test('a real dangling link to a missing outside folder is refused, even after that folder appears', {
+  skip: process.platform === 'win32' && 'realpath and a link to a missing folder are POSIX',
+}, async () => {
   const base = await mkdtemp(path.join(tmpdir(), 'vsc-dangling-'));
   try {
     const thread = path.join(base, 'thread');
@@ -177,13 +179,15 @@ test('a Windows file opens as written, because there is no realpath to ask', asy
   await assert.rejects(resolveOpenPath(windows, 'D:\\secrets\\a.ts', null), /is outside this thread's folder/);
 });
 
-test('without realpath the check reads the path as written, so a Windows link is not followed', async () => {
+test('the check keeps the path as written, so the editor can follow a Windows link', async () => {
   const link = disk({ [windows]: windows, [`${windows}\\link\\a.ts`]: 'D:\\secrets\\a.ts' });
   assert.equal(await resolveOpenPath(windows, 'link\\a.ts', null), `${windows}\\link\\a.ts`);
   await assert.rejects(resolveOpenPath(windows, 'link\\a.ts', link), /is outside this thread's folder/);
 });
 
-test('a real existing file inside the thread folder opens', async () => {
+test('a real existing file inside the thread folder opens', {
+  skip: process.platform === 'win32' && 'realpath is a POSIX program',
+}, async () => {
   const base = await mkdtemp(path.join(tmpdir(), 'vsc-inside-'));
   try {
     const thread = path.join(base, 'thread');
