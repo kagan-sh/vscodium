@@ -6,9 +6,9 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, normalPath, pathInside, resolveOpenPath, worktreeFolders } from '../paths.js';
 
-const workspace = '/bb/worktrees/thr_a/frontend';
-const platform = '/bb/worktrees/thr_b/platform';
-const sibling = '/bb/worktrees/thr_a/frontend-257';
+const workspace = '/work/threads/thr_a/frontend';
+const platform = '/work/threads/thr_b/platform';
+const sibling = '/work/threads/thr_a/frontend-257';
 
 test('pathInside keeps a path in its folder and refuses anything that climbs out', () => {
   assert.equal(pathInside(workspace, 'src/a.ts'), `${workspace}/src/a.ts`);
@@ -200,11 +200,11 @@ const porcelain = (...folders) =>
 
 test('git worktrees of every folder are listed, and folders git fails on are skipped', async () => {
   const git = async (folder) => {
-    if (folder === '/bb/personal-workspaces/env_x') throw new Error('fatal: not a git repository');
+    if (folder === '/work/personal/env_x') throw new Error('fatal: not a git repository');
     return porcelain(folder, `${folder}-257`);
   };
 
-  assert.deepEqual(await worktreeFolders([platform, '/bb/personal-workspaces/env_x', workspace], git), [
+  assert.deepEqual(await worktreeFolders([platform, '/work/personal/env_x', workspace], git), [
     platform,
     `${platform}-257`,
     workspace,
@@ -213,19 +213,19 @@ test('git worktrees of every folder are listed, and folders git fails on are ski
 });
 
 test('a path inside a git worktree of another environment opens; escapes stay refused', async () => {
-  const worktrees = await worktreeFolders([platform], async () => porcelain(platform, '/bb/worktrees/thr_c/platform-257'));
+  const worktrees = await worktreeFolders([platform], async () => porcelain(platform, '/work/threads/thr_c/platform-257'));
   const worktreeDisk = disk({
     [workspace]: workspace,
-    '/bb/worktrees/thr_c/platform-257': '/bb/worktrees/thr_c/platform-257',
-    '/bb/worktrees/thr_c/platform-257/src/x.ts': '/bb/worktrees/thr_c/platform-257/src/x.ts',
+    '/work/threads/thr_c/platform-257': '/work/threads/thr_c/platform-257',
+    '/work/threads/thr_c/platform-257/src/x.ts': '/work/threads/thr_c/platform-257/src/x.ts',
   });
 
   assert.equal(
-    await resolveOpenPath(workspace, '/bb/worktrees/thr_c/platform-257/src/x.ts', worktreeDisk, worktrees),
-    '/bb/worktrees/thr_c/platform-257/src/x.ts',
+    await resolveOpenPath(workspace, '/work/threads/thr_c/platform-257/src/x.ts', worktreeDisk, worktrees),
+    '/work/threads/thr_c/platform-257/src/x.ts',
   );
   await assert.rejects(
-    resolveOpenPath(workspace, '/bb/worktrees/thr_c/platform-257/../../../../etc/passwd', worktreeDisk, worktrees),
+    resolveOpenPath(workspace, '/work/threads/thr_c/platform-257/../../../../etc/passwd', worktreeDisk, worktrees),
     /is outside this thread's folder/,
   );
 });
