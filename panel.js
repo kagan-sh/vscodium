@@ -57,8 +57,18 @@ export class OpenPanel extends View {
     /** @type {import('./target.js').TargetState} */
     this.targets = { pin: null, honoured: '' };
     listenServer((event) => {
-      if (event.kind === 'stopped') this.showFailure('stopped', event.detail);
-      else this.reveal();
+      if (event.kind === 'stopped') {
+        this.showFailure('stopped', event.detail);
+        return;
+      }
+      // A retired server cannot answer, so the panel says it is starting the next one meanwhile.
+      if (event.kind === 'retired') {
+        this.page = '';
+        this.busy = true;
+        this.status = STARTING;
+        this.cx.notify();
+      }
+      this.reveal();
     });
     cx.spawn(async () => {
       await this.sync();
