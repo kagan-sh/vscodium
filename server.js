@@ -3,8 +3,9 @@
 
 import { isAbsolute, normalPath } from './paths.js';
 
-/** How long `codium serve-web` may run. Unloading the plugin stops it sooner. */
-export const HOLD_MS = 365 * 24 * 60 * 60 * 1000;
+/** How long one `codium serve-web` may run before it is retired. Unloading the plugin stops it sooner,
+ * and the panel starts a new one the next time it is needed. */
+export const RETIRE_MS = 4 * 60 * 60 * 1000;
 
 export const POLL_MS = 300;
 
@@ -29,6 +30,17 @@ export function startExpired(startedAt, now, limitMs = START_DEADLINE_MS) {
   return now - startedAt >= limitMs;
 }
 
+/**
+ * Whether a server that stopped had reached the end of its own lifetime, rather than failed.
+ * @param {number} startedAt
+ * @param {number} now
+ * @param {number} [limitMs]
+ * @returns {boolean}
+ */
+export function retired(startedAt, now, limitMs = RETIRE_MS) {
+  return now - startedAt >= limitMs;
+}
+
 /** A failed start. `kind` picks the panel text. `detail` goes to the log only. */
 export class StartFailure extends Error {
   /** @param {FailureKind} kind @param {string} detail */
@@ -43,7 +55,7 @@ export class StartFailure extends Error {
 /** The panel message a failure picks. @typedef {'start'|'missing'|'denied'|'port'|'timeout'|'stopped'|'folder'} FailureKind */
 
 /**
- * @typedef {{ port: number, token: string, promise: Promise<{ exitCode: number | null, stdout: string, stderr: string }> }} StartAttempt
+ * @typedef {{ port: number, token: string, startedAt: number, promise: Promise<{ exitCode: number | null, stdout: string, stderr: string }> }} StartAttempt
  * @typedef {{ result: { exitCode: number | null, stdout: string, stderr: string } } | { error: unknown }} Ended
  * @typedef {{
  *   now: () => number,

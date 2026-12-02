@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   FIRST_PORT,
   PORT_SPAN,
+  RETIRE_MS,
   START_DEADLINE_MS,
   bringUp,
   connectionToken,
@@ -12,6 +13,7 @@ import {
   notFoundDetail,
   portBusy,
   portOrder,
+  retired,
   scrub,
   serveWebArgs,
   serverFolders,
@@ -81,6 +83,12 @@ test('a server that has not answered by the deadline is given up on, with a plai
   assert.equal(startExpired(1000, 1000 + START_DEADLINE_MS), true);
   assert.match(STARTUP_TIMEOUT, /Try again/);
   assert.doesNotMatch(STARTUP_TIMEOUT, /\bport\b|exit|stderr|stdout/);
+});
+
+test('a server is retired at the end of its lifetime, not before, so the panel can start the next one', () => {
+  assert.equal(RETIRE_MS, 4 * 60 * 60 * 1000);
+  assert.equal(retired(1000, 1000 + RETIRE_MS - 1), false);
+  assert.equal(retired(1000, 1000 + RETIRE_MS), true);
 });
 
 test('a missing permission is recognised from the raw message, before anything makes it plain', () => {

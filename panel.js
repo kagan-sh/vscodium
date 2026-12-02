@@ -44,13 +44,21 @@ export class OpenPanel extends View {
     this.failed = false;
     this.busy = false;
     this.generation = 0;
-    /** @type {{ threadId: string, folder: string, url: string } | null} */
+    /**
+     * @type {{
+     *   threadId: string,
+     *   folder: string,
+     *   url: string,
+     *   token: string,
+     *   open: import('./open.js').OpenSpec | null,
+     * } | null}
+     */
     this.shown = null;
     /** @type {import('./target.js').TargetState} */
     this.targets = { pin: null, honoured: '' };
     listenServer((event) => {
-      if (event.kind === 'ready') this.reveal();
-      else this.showFailure('stopped', event.detail);
+      if (event.kind === 'stopped') this.showFailure('stopped', event.detail);
+      else this.reveal();
     });
     cx.spawn(async () => {
       await this.sync();
@@ -156,23 +164,29 @@ export class OpenPanel extends View {
     const threadId = current.threadId ?? '';
     // Only the thread on screen takes its request; another thread's stays queued for its own view.
     const spec = threadId ? pending.take(threadId) : null;
+    const last = this.shown !== null && this.shown.threadId === threadId && this.shown.folder === current.folder
+      ? this.shown
+      : null;
+    // The same page stays on screen, and the file it was opened at stays with it. A new server has a
+    // new token, so its page is built again.
+    const open = spec ?? last?.open ?? null;
     let url;
     try {
-      url = this.shown !== null && this.shown.threadId === threadId && this.shown.folder === current.folder && !spec
-        ? this.shown.url
+      url = last !== null && last.token === server.value.token && !spec
+        ? last.url
         : editorPageUrl({
           port: server.value.port,
           token: server.value.token,
           folder: current.folder,
-          file: spec?.path,
-          line: spec?.line,
-          column: spec?.column,
+          file: open?.path,
+          line: open?.line,
+          column: open?.column,
         });
     } catch (error) {
       this.showFailure('folder', plainError(error));
       return;
     }
-    this.shown = { threadId, folder: current.folder, url };
+    this.shown = { threadId, folder: current.folder, url, token: server.value.token, open };
     this.page = url;
     this.failed = false;
     this.busy = false;
