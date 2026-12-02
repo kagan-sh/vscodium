@@ -53,6 +53,12 @@ test('a Windows folder and file become the address VSCodium reads', () => {
   ]);
 });
 
+test('a backslash in a file name on a system that does not separate with it stays in the name', () => {
+  const url = new URL(editorPageUrl({ port: 47321, token, folder: '/work/app', file: '/work/app/odd\\name.md' }));
+  const [[, address]] = JSON.parse(url.searchParams.get('payload') ?? '');
+  assert.equal(address, 'vscode-remote://127.0.0.1:47321/work/app/odd%5Cname.md');
+});
+
 test('a page with no workspace is refused', () => {
   assert.throws(() => editorPageUrl({ port: 47321, token, folder: '' }), /no workspace folder/);
 });

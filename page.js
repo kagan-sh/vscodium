@@ -20,10 +20,13 @@ export function editorPageUrl(options) {
   if (typeof folder !== 'string' || !isAbsolute(folder)) {
     throw new Error('This thread has no workspace folder yet.');
   }
+  // The folder says which system wrote these paths, and a Windows path is written with forward
+  // slashes in an address.
+  const windows = /^[a-zA-Z]:/.test(folder) || folder.includes('\\');
+  const forward = (path) => (windows ? path.replaceAll('\\', '/') : path);
   const url = new URL(`http://127.0.0.1:${port}/`);
   url.searchParams.set('tkn', token);
-  // The page reads this as a path, and a Windows one is written with forward slashes there.
-  url.searchParams.set('folder', normalPath(folder).replaceAll('\\', '/'));
+  url.searchParams.set('folder', forward(normalPath(folder, windows)));
   if (file !== undefined && file !== null && file !== '') {
     if (typeof file !== 'string' || !isAbsolute(file)) {
       throw new Error('Give an absolute path.');
@@ -31,8 +34,7 @@ export function editorPageUrl(options) {
     const position = openPosition(line, column);
     // Each segment is encoded alone, so # and ? stay part of the name and / keeps its place.
     // A Windows drive is its own segment, in lower case, as VSCodium writes its own file addresses.
-    const segments = normalPath(file)
-      .replaceAll('\\', '/')
+    const segments = forward(file)
       .split('/')
       .filter(Boolean)
       .map((segment) => (/^[a-zA-Z]:$/.test(segment) ? segment.toLowerCase() : segment));
