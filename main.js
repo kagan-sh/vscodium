@@ -11,7 +11,7 @@ import { environment } from 'kagan/threads';
 import { createJobs } from './jobs.js';
 import { openFile } from './open.js';
 import { currentPanel } from './panel.js';
-import { normalPath } from './paths.js';
+import { isAbsolute, normalPath } from './paths.js';
 import { pending, serverRunning, setContext } from './runtime.js';
 import { plainError } from './text.js';
 import { otherFolders, threadFolder } from './workspace.js';
@@ -104,7 +104,9 @@ async function realpathCommand(path) {
  * @returns {Promise<string | null>}
  */
 function existingPath(path) {
-  return realpathOf ? realpathOf(path) : Promise.resolve(normalPath(path));
+  if (realpathOf) return realpathOf(path);
+  const full = normalPath(path);
+  return Promise.resolve(isAbsolute(full) ? full : null);
 }
 
 /** @param {string} text */
