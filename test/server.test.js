@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   FIRST_PORT,
   PORT_SPAN,
+  RETIRE_MS,
   START_DEADLINE_MS,
   bringUp,
   connectionToken,
@@ -12,6 +13,7 @@ import {
   notFoundDetail,
   portBusy,
   portOrder,
+  retired,
   scrub,
   serveWebArgs,
   serverFolders,
@@ -60,6 +62,14 @@ test('server files stay in the plugin data folder', () => {
   assert.throws(() => serverFolders(undefined), /data folder is missing/);
 });
 
+test('a Windows data folder is used as the system writes it', () => {
+  assert.deepEqual(serverFolders('C:\\Users\\me\\AppData\\kagan\\plugins\\dev.kagan.vscodium\\data'), {
+    dataDir: 'C:\\Users\\me\\AppData\\kagan\\plugins\\dev.kagan.vscodium\\data\\server',
+    cliDir: 'C:\\Users\\me\\AppData\\kagan\\plugins\\dev.kagan.vscodium\\data\\cli',
+  });
+  assert.deepEqual(serveWebArgs({ port: 47321, token, dataDir: 'C:\\data' }).slice(-2), ['--server-data-dir', 'C:\\data']);
+});
+
 test('the saved port is tried first when it is granted, then the rest once each', () => {
   assert.deepEqual(portOrder(FIRST_PORT + 2), [FIRST_PORT + 2, FIRST_PORT, FIRST_PORT + 1]);
   assert.equal(portOrder(FIRST_PORT).length, PORT_SPAN);
@@ -73,6 +83,12 @@ test('a server that has not answered by the deadline is given up on, with a plai
   assert.equal(startExpired(1000, 1000 + START_DEADLINE_MS), true);
   assert.match(STARTUP_TIMEOUT, /Try again/);
   assert.doesNotMatch(STARTUP_TIMEOUT, /\bport\b|exit|stderr|stdout/);
+});
+
+test('a server is retired at the end of its lifetime, not before, so the panel can start the next one', () => {
+  assert.equal(RETIRE_MS, 4 * 60 * 60 * 1000);
+  assert.equal(retired(1000, 1000 + RETIRE_MS - 1), false);
+  assert.equal(retired(1000, 1000 + RETIRE_MS), true);
 });
 
 test('a missing permission is recognised from the raw message, before anything makes it plain', () => {
@@ -104,7 +120,7 @@ function controlledStarts(answering = new Set()) {
     stuck,
     ports: [FIRST_PORT, FIRST_PORT + 1],
     launch: (port) => {
-      const attempt = { port, token: 'a'.repeat(32), promise: null };
+      const attempt = { port, token: 'a'.repeat(32), startedAt: 0, promise: null };
       launched.push(attempt);
       mostAlive = Math.max(mostAlive, launched.filter((item) => !ended.has(item)).length);
       return attempt;
@@ -148,7 +164,7 @@ test('when the kept process has ended, a new start is allowed, and still only on
 });
 
 test('an ended start says which plain kind it was, and keeps the reason for the log', () => {
-  const attempt = { port: FIRST_PORT, token: 'b'.repeat(32), promise: null };
+  const attempt = { port: FIRST_PORT, token: 'b'.repeat(32), startedAt: 0, promise: null };
   assert.equal(endedFailure(attempt, { error: new Error('spawn codium ENOENT: not found') }).kind, 'missing');
   assert.equal(endedFailure(attempt, { error: new Error('program codium is not granted for run') }).kind, 'denied');
   assert.equal(endedFailure(attempt, { result: { exitCode: 1, stdout: '', stderr: 'EADDRINUSE 47321' } }).kind, 'port');

@@ -4,11 +4,11 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { pathInside, resolveOpenPath, worktreeFolders } from '../paths.js';
+import { isAbsolute, normalPath, pathInside, resolveOpenPath, worktreeFolders } from '../paths.js';
 
-const workspace = '/bb/worktrees/thr_a/frontend';
-const platform = '/bb/worktrees/thr_b/platform';
-const sibling = '/bb/worktrees/thr_a/frontend-257';
+const workspace = '/work/threads/thr_a/frontend';
+const platform = '/work/threads/thr_b/platform';
+const sibling = '/work/threads/thr_a/frontend-257';
 
 test('pathInside keeps a path in its folder and refuses anything that climbs out', () => {
   assert.equal(pathInside(workspace, 'src/a.ts'), `${workspace}/src/a.ts`);
@@ -21,6 +21,39 @@ test('pathInside keeps a path in its folder and refuses anything that climbs out
   assert.equal(pathInside(workspace, '/etc/passwd'), null);
   assert.equal(pathInside(workspace, `${workspace}-other/src/a.ts`), null);
   assert.equal(pathInside('relative', 'src/a.ts'), null);
+});
+
+const windows = 'C:\\work\\threads\\thr_a\\frontend';
+
+test('a Windows path is inside its folder, written with either separator', () => {
+  assert.equal(pathInside(windows, 'src\\a.ts'), `${windows}\\src\\a.ts`);
+  assert.equal(pathInside(windows, `${windows}\\src\\a.ts`), `${windows}\\src\\a.ts`);
+  assert.equal(pathInside(windows, 'C:/work/threads/thr_a/frontend/src/a.ts'), `${windows}\\src\\a.ts`);
+  assert.equal(pathInside(windows, 'src/../src/a.ts'), `${windows}\\src\\a.ts`);
+  assert.equal(pathInside(windows, '..\\thr_b\\platform\\src\\a.ts'), null);
+  assert.equal(pathInside(windows, `${windows}-257\\src\\a.ts`), null);
+  assert.equal(pathInside('C:\\work', 'D:\\other\\a.ts'), null);
+});
+
+test('a Windows path compares without case, as that file system does', () => {
+  assert.equal(pathInside('C:\\Work\\Threads', 'c:\\work\\threads\\src\\a.ts'), 'c:\\work\\threads\\src\\a.ts');
+});
+
+test('a shared folder is checked like any other', () => {
+  assert.equal(pathInside('\\\\server\\share\\thr_a', 'src\\a.ts'), '\\\\server\\share\\thr_a\\src\\a.ts');
+  assert.equal(pathInside('\\\\server\\share\\thr_a', '\\\\server\\share\\thr_b\\a.ts'), null);
+});
+
+test('a path is told apart from a relative one, whatever the system writes', () => {
+  assert.equal(isAbsolute('/work/a'), true);
+  assert.equal(isAbsolute('C:\\work'), true);
+  assert.equal(isAbsolute('C:/work'), true);
+  assert.equal(isAbsolute('\\\\server\\share'), true);
+  assert.equal(isAbsolute('src/a.ts'), false);
+  assert.equal(isAbsolute('C:relative'), false);
+  assert.equal(normalPath('C:\\work\\..\\work\\.\\src\\a.ts'), 'C:\\work\\src\\a.ts');
+  assert.equal(normalPath('/work/../work/src/a.ts'), '/work/src/a.ts');
+  assert.equal(normalPath('/../etc/passwd'), '/../etc/passwd');
 });
 
 const disk = (entries) => async (file) => (file in entries ? entries[file] : null);
@@ -120,7 +153,9 @@ function realpathProgram(target) {
   });
 }
 
-test('a real dangling link to a missing outside folder is refused, even after that folder appears', async () => {
+test('a real dangling link to a missing outside folder is refused, even after that folder appears', {
+  skip: process.platform === 'win32' && 'realpath and a link to a missing folder are POSIX',
+}, async () => {
   const base = await mkdtemp(path.join(tmpdir(), 'vsc-dangling-'));
   try {
     const thread = path.join(base, 'thread');
@@ -137,7 +172,22 @@ test('a real dangling link to a missing outside folder is refused, even after th
   }
 });
 
-test('a real existing file inside the thread folder opens', async () => {
+test('a Windows file opens as written, because there is no realpath to ask', async () => {
+  assert.equal(await resolveOpenPath(windows, 'src\\a.ts', null), `${windows}\\src\\a.ts`);
+  assert.equal(await resolveOpenPath(windows, 'SRC\\A.ts', null), `${windows}\\SRC\\A.ts`);
+  await assert.rejects(resolveOpenPath(windows, '..\\thr_b\\platform\\src\\a.ts', null), /leaves this thread's folder/);
+  await assert.rejects(resolveOpenPath(windows, 'D:\\secrets\\a.ts', null), /is outside this thread's folder/);
+});
+
+test('the check keeps the path as written, so the editor can follow a Windows link', async () => {
+  const link = disk({ [windows]: windows, [`${windows}\\link\\a.ts`]: 'D:\\secrets\\a.ts' });
+  assert.equal(await resolveOpenPath(windows, 'link\\a.ts', null), `${windows}\\link\\a.ts`);
+  await assert.rejects(resolveOpenPath(windows, 'link\\a.ts', link), /is outside this thread's folder/);
+});
+
+test('a real existing file inside the thread folder opens', {
+  skip: process.platform === 'win32' && 'realpath is a POSIX program',
+}, async () => {
   const base = await mkdtemp(path.join(tmpdir(), 'vsc-inside-'));
   try {
     const thread = path.join(base, 'thread');
@@ -154,11 +204,11 @@ const porcelain = (...folders) =>
 
 test('git worktrees of every folder are listed, and folders git fails on are skipped', async () => {
   const git = async (folder) => {
-    if (folder === '/bb/personal-workspaces/env_x') throw new Error('fatal: not a git repository');
+    if (folder === '/work/personal/env_x') throw new Error('fatal: not a git repository');
     return porcelain(folder, `${folder}-257`);
   };
 
-  assert.deepEqual(await worktreeFolders([platform, '/bb/personal-workspaces/env_x', workspace], git), [
+  assert.deepEqual(await worktreeFolders([platform, '/work/personal/env_x', workspace], git), [
     platform,
     `${platform}-257`,
     workspace,
@@ -167,19 +217,19 @@ test('git worktrees of every folder are listed, and folders git fails on are ski
 });
 
 test('a path inside a git worktree of another environment opens; escapes stay refused', async () => {
-  const worktrees = await worktreeFolders([platform], async () => porcelain(platform, '/bb/worktrees/thr_c/platform-257'));
+  const worktrees = await worktreeFolders([platform], async () => porcelain(platform, '/work/threads/thr_c/platform-257'));
   const worktreeDisk = disk({
     [workspace]: workspace,
-    '/bb/worktrees/thr_c/platform-257': '/bb/worktrees/thr_c/platform-257',
-    '/bb/worktrees/thr_c/platform-257/src/x.ts': '/bb/worktrees/thr_c/platform-257/src/x.ts',
+    '/work/threads/thr_c/platform-257': '/work/threads/thr_c/platform-257',
+    '/work/threads/thr_c/platform-257/src/x.ts': '/work/threads/thr_c/platform-257/src/x.ts',
   });
 
   assert.equal(
-    await resolveOpenPath(workspace, '/bb/worktrees/thr_c/platform-257/src/x.ts', worktreeDisk, worktrees),
-    '/bb/worktrees/thr_c/platform-257/src/x.ts',
+    await resolveOpenPath(workspace, '/work/threads/thr_c/platform-257/src/x.ts', worktreeDisk, worktrees),
+    '/work/threads/thr_c/platform-257/src/x.ts',
   );
   await assert.rejects(
-    resolveOpenPath(workspace, '/bb/worktrees/thr_c/platform-257/../../../../etc/passwd', worktreeDisk, worktrees),
+    resolveOpenPath(workspace, '/work/threads/thr_c/platform-257/../../../../etc/passwd', worktreeDisk, worktrees),
     /is outside this thread's folder/,
   );
 });

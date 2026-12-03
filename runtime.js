@@ -6,7 +6,7 @@ import { mkdir } from 'fs/promises';
 import proc from 'process';
 import { run } from 'kagan/process';
 import {
-  HOLD_MS,
+  RETIRE_MS,
   START_DEADLINE_MS,
   StartFailure,
   bringUp,
@@ -14,6 +14,7 @@ import {
   failureDetail,
   isNotGranted,
   portOrder,
+  retired,
   scrub,
   serveWebArgs,
   serverFolders,
@@ -40,7 +41,7 @@ let stuck = null;
 /** @type {Map<StartAttempt, Ended>} */
 const ended = new Map();
 
-/** The newest panel, told when the server is ready or stops. @type {((event: { kind: 'ready' } | { kind: 'stopped', detail: string }) => void) | null} */
+/** The newest panel, told when the server is ready, retires or stops. @type {((event: { kind: 'ready' } | { kind: 'retired' } | { kind: 'stopped', detail: string }) => void) | null} */
 let listener = null;
 
 /** The plugin's own context, for the timer a start waits on. A panel view can be replaced. @type {import('gpui-kit').AsyncContext | null} */
@@ -51,7 +52,7 @@ export function setContext(cx) {
   pluginCx = cx;
 }
 
-/** @param {(event: { kind: 'ready' } | { kind: 'stopped', detail: string }) => void} notify */
+/** @param {(event: { kind: 'ready' } | { kind: 'retired' } | { kind: 'stopped', detail: string }) => void} notify */
 export function listenServer(notify) {
   listener = notify;
 }
@@ -124,9 +125,9 @@ async function boot(cx) {
  */
 function launch(port, dirs) {
   const token = connectionToken(new Uint8Array(randomBytes(24)));
-  const promise = run('codium', serveWebArgs({ port, token, dataDir: dirs.dataDir, cliDir: dirs.cliDir }), { timeoutMs: HOLD_MS });
+  const promise = run('codium', serveWebArgs({ port, token, dataDir: dirs.dataDir, cliDir: dirs.cliDir }), { timeoutMs: RETIRE_MS });
   /** @type {StartAttempt} */
-  const attempt = { port, token, promise };
+  const attempt = { port, token, startedAt: Date.now(), promise };
   promise.then(
     (result) => ended.set(attempt, { result }),
     (error) => ended.set(attempt, { error }),
@@ -145,6 +146,11 @@ function watch(attempt) {
     (error) => {
       if (running !== attempt) return;
       running = null;
+      // The server retires on its own timer, and a panel on screen starts the next one.
+      if (retired(attempt.startedAt, Date.now())) {
+        listener?.({ kind: 'retired' });
+        return;
+      }
       const message = error instanceof Error ? error.message : String(error);
       if (/unloaded/.test(message)) return;
       listener?.({ kind: 'stopped', detail: scrub(message, attempt.token) });
