@@ -41,14 +41,16 @@ export function retired(startedAt, now, limitMs = RETIRE_MS) {
   return now - startedAt >= limitMs;
 }
 
-/** A failed start. `kind` picks the panel text. `detail` goes to the log only. */
+/** A failed start. `kind` picks the panel text. `detail` goes to the log only. `notice` is the
+ * output-backed line the panel shows instead of `panelText(kind)`, when the start ended. */
 export class StartFailure extends Error {
-  /** @param {FailureKind} kind @param {string} detail */
-  constructor(kind, detail) {
+  /** @param {FailureKind} kind @param {string} detail @param {string} [notice] */
+  constructor(kind, detail, notice) {
     super(kind);
     this.name = 'StartFailure';
     this.kind = kind;
     this.detail = detail;
+    this.notice = notice;
   }
 }
 
@@ -94,9 +96,15 @@ export function endedFailure(attempt, ended) {
     if (/not found/i.test(raw)) return new StartFailure('missing', notFoundDetail(ended.error));
     return new StartFailure('start', raw);
   }
-  const output = `${ended.result.stdout}\n${ended.result.stderr}`;
+  const { stdout, stderr, exitCode } = ended.result;
+  const output = `${stdout}\n${stderr}`;
   if (portBusy(output)) return new StartFailure('port', 'another listener answers on the port');
-  return new StartFailure('start', failureDetail(output, ended.result.exitCode, attempt.token));
+  // A start that ended is the #4 case: its own last lines are the only clue, so the panel shows them.
+  return new StartFailure(
+    'start',
+    failureDetail(output, exitCode, attempt.token),
+    crashNotice(stdout, stderr, exitCode, attempt.token),
+  );
 }
 
 /**
@@ -290,7 +298,7 @@ export function failureDetail(output, exitCode, token) {
  * @param {number} [width]
  * @returns {string[]}
  */
-export function outputTail(stdout, stderr, token, lines = 5, width = 200) {
+export function outputTail(stdout, stderr, token, lines = 3, width = 120) {
   const split = (text) => scrub(String(text || ''), token)
     .split(/\r?\n/)
     .map((line) => line.trimEnd())
@@ -331,12 +339,15 @@ export function versionLooksRight(stdout, exitCode) {
 /**
  * A start that ended without serving, on a machine whose `codium --version` does not answer like the
  * launcher, is the desktop binary. The panel then names the file to put on PATH instead of asking
- * for a retry that cannot work. A missing command and a stuck process keep their own message.
+ * for a retry that cannot work. A missing command and a stuck process keep their own message, and a
+ * probe that never answered proves nothing.
  * @param {FailureKind} kind
  * @param {{ exitCode: number | null, stdout: string }} probe
  * @returns {FailureKind}
  */
 export function refinedKind(kind, probe) {
   if (kind !== 'start') return kind;
+  // A probe that timed out or threw answered nothing, so it cannot prove the launcher wrong.
+  if (probe.exitCode === null) return kind;
   return versionLooksRight(probe.stdout, probe.exitCode) ? kind : 'launcher';
 }

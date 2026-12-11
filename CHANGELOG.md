@@ -2,10 +2,11 @@
 
 ## 0.5.0
 
-- The panel names the wrong launcher: when `codium --version` does not answer like the CLI, the failure says to put the VSCodium install's `bin/codium` on PATH. On Linux the tarball's top-level `codium` is the desktop app and ignores `serve-web`.
-- A stopped editor shows its exit code and the last lines of stderr, in the panel and in `kg plugin logs`.
-- The bundled editor is not in this release. kagan's plugin host caps a download at 8 MiB, runs only programs found on PATH, and cannot set an environment variable for the editor. Issue #4 stays open.
-- README and limits: the Linux Wayland hint `ELECTRON_OZONE_PLATFORM_HINT=x11`, and the three host gaps.
+- The panel names the wrong launcher: when `codium --version` does not answer like the CLI, the failure says to put the VSCodium install's `bin/codium` on PATH. On Linux the tarball's top-level `codium` is the desktop app and ignores `serve-web`. A slow `--version` that never answers is not treated as the desktop binary.
+- A stopped editor shows its exit code and the last lines of stderr, in the panel and in `kg plugin logs`. A start that ends during startup shows the same output.
+- The panel asks for your whole environment for `codium` (`"env": "inherit"` in `kagan.json`, which you approve at install), so `ELECTRON_OZONE_PLATFORM_HINT=x11` set where kagan starts reaches `codium serve-web`. A started program otherwise gets an allowlisted environment.
+- The bundled editor is not in this release. kagan's plugin host caps a download at 8 MiB and runs only programs found on PATH. Issue #4 stays open.
+- README and limits: the Linux Wayland hint `ELECTRON_OZONE_PLATFORM_HINT=x11`, the two host gaps, and the Linux PATH step (the Shell Command action is macOS-only).
 
 ## 0.4.0
 

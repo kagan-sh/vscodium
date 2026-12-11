@@ -36,17 +36,18 @@ default theme at each open.
 
 ## Bundled editor
 
-The panel starts the VSCodium on PATH. It does not download its own copy. Three kagan host limits
+The panel starts the VSCodium on PATH. It does not download its own copy. Two kagan host limits
 stand in the way, and each is a kagan core power rather than a plugin change:
 
 - **Download.** A plugin `fetch` stops at 8 MiB per response, and `fs.writeFile` at 8 MiB per file,
-  with no append. The smallest VSCodium release asset is about 8.5 MB and the desktop build about
-  200 MB.
+  with no append. The smallest CLI build is 8.9 MB and the desktop build about 200 MB.
 - **Launch.** `powers.run` takes a program name found on PATH; a program inside the plugin data
   folder is refused when the plugin is checked.
-- **Environment.** A started program gets an empty environment and `process.run` has no option to
-  pass one, so the Linux Wayland hint (`ELECTRON_OZONE_PLATFORM_HINT=x11`) comes from the shell that
-  starts kagan.
+
+A started program otherwise gets an allowlisted environment, not yours. This plugin asks for your
+whole environment for `codium` (`"env": "inherit"` in `kagan.json`, approved at install), so the
+Linux Wayland hint (`ELECTRON_OZONE_PLATFORM_HINT=x11`) set in the shell that starts kagan reaches
+`codium serve-web`.
 
 The issue stays open for the bundled editor: <https://github.com/kagan-sh/vscodium/issues/4>.
 

@@ -177,6 +177,22 @@ test('an ended start says which plain kind it was, and keeps the reason for the 
   assert.equal(failed.detail.includes('b'.repeat(32)), false);
 });
 
+test('a start that ended during startup shows its output, which is the #4 case', () => {
+  const attempt = { port: FIRST_PORT, token: 'c'.repeat(32), startedAt: 0, promise: null };
+  const ended = endedFailure(attempt, {
+    result: {
+      exitCode: 1,
+      stdout: '',
+      stderr: 'Failed to connect to Wayland display :0.\nThe platform failed to initialize. Exiting.',
+    },
+  });
+  assert.match(ended.notice, /VSCodium stopped \(exit code 1\)/);
+  assert.match(ended.notice, /Failed to connect to Wayland display :0\./);
+  assert.match(ended.notice, /The platform failed to initialize\. Exiting\./);
+  assert.equal(endedFailure(attempt, { error: new Error('spawn codium ENOENT: not found') }).notice, undefined);
+  assert.equal(endedFailure(attempt, { result: { exitCode: 1, stdout: '', stderr: 'EADDRINUSE 47321' } }).notice, undefined);
+});
+
 test('a busy port is not a missing editor', () => {
   assert.equal(portBusy('could not start server on the given host/port: Address already in use (os error 48)'), true);
   assert.equal(portBusy('Error: listen EADDRINUSE: address already in use 127.0.0.1:47321'), true);
@@ -215,6 +231,7 @@ test('a crash with no exit code says none, falls back to stdout, and stays short
   assert.match(notice, /line three/);
   assert.equal(notice.split('\n').length, 4, 'the status line and three lines at most');
   assert.ok(outputTail('', '', token).length === 0);
+  assert.equal(outputTail('', 'a\nb\nc\nd\ne', token).join('|'), 'c|d|e', 'the panel keeps its last three lines');
   const long = outputTail('', 'x'.repeat(500), token, 5, 20);
   assert.equal(long.length, 1);
   assert.equal(long[0].length, 21, 'a long line is cut, with an ellipsis');
@@ -231,6 +248,7 @@ test('the desktop codium is not mistaken for the CLI launcher', () => {
   const right = { exitCode: 0, stdout: '1.143.17232' };
   assert.equal(refinedKind('start', wrong), 'launcher');
   assert.equal(refinedKind('start', right), 'start');
+  assert.equal(refinedKind('start', { exitCode: null, stdout: '' }), 'start', 'a probe that never answered proves nothing');
   assert.equal(refinedKind('missing', wrong), 'missing', 'a missing command stays not found');
   assert.equal(refinedKind('port', wrong), 'port');
   assert.equal(refinedKind('timeout', wrong), 'timeout', 'a stuck process keeps its own wait');

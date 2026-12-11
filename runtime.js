@@ -139,8 +139,8 @@ async function refineStart(error) {
 }
 
 /**
- * What `codium --version` says, asked only after a start has failed. A timeout answers nothing
- * version-like, which is the same refusal the desktop binary gives.
+ * What `codium --version` says, asked only after a start has failed. A timeout or a throw answers
+ * nothing, so it is not used to blame the launcher.
  * @returns {Promise<{ exitCode: number | null, stdout: string }>}
  */
 async function launcherProbe() {
@@ -239,4 +239,14 @@ export function kindOf(error) {
 /** @param {unknown} error */
 export function detailOf(error) {
   return error instanceof StartFailure ? error.detail : error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * The output-backed line a failed start carries, when it has one. A start that ended shows its exit
+ * code and last lines here; every other failure uses `panelText(kind)`.
+ * @param {unknown} error
+ * @returns {string | undefined}
+ */
+export function noticeOf(error) {
+  return error instanceof StartFailure ? error.notice : undefined;
 }

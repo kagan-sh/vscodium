@@ -7,7 +7,7 @@ import { context, log, onContextChanged } from 'kagan/host';
 import { editorPageUrl } from './page.js';
 import { panelRequest, pinState } from './target.js';
 import { NO_THREAD, STARTING, panelText, plainError } from './text.js';
-import { ensureServer, detailOf, kindOf, listenServer, pending } from './runtime.js';
+import { ensureServer, detailOf, kindOf, listenServer, noticeOf, pending } from './runtime.js';
 import { threadFolder } from './workspace.js';
 
 /** @typedef {{ threadId: string | null, folder: string }} Target */
@@ -167,7 +167,7 @@ export class OpenPanel extends View {
     const server = await settle(ensureServer());
     if (!fresh()) return;
     if ('error' in server) {
-      this.showFailure(kindOf(server.error), detailOf(server.error));
+      this.showFailure(kindOf(server.error), detailOf(server.error), noticeOf(server.error));
       return;
     }
     const current = await target();
