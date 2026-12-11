@@ -34,6 +34,23 @@ The editor keeps its theme and its window state across opens on macOS 14 or late
 Linux, kagan ignores the page store and the page stays private, so the editor starts with its
 default theme at each open.
 
+## Bundled editor
+
+The panel starts the VSCodium on PATH. It does not download its own copy. Two kagan host limits
+stand in the way, and each is a kagan core power rather than a plugin change:
+
+- **Download.** A plugin `fetch` stops at 8 MiB per response, and `fs.writeFile` at 8 MiB per file,
+  with no append. The smallest CLI build is 8.9 MB and the desktop build about 200 MB.
+- **Launch.** `powers.run` takes a program name found on PATH; a program inside the plugin data
+  folder is refused when the plugin is checked.
+
+A started program otherwise gets an allowlisted environment, not yours. This plugin asks for your
+whole environment for `codium` (`"env": "inherit"` in `kagan.json`, approved at install), so the
+Linux Wayland hint (`ELECTRON_OZONE_PLATFORM_HINT=x11`) set in the shell that starts kagan reaches
+`codium serve-web`. The grant passes every variable kagan has to `codium`, its extensions included, so tokens in your environment and the AppImage's own variables (`APPDIR`, `APPIMAGE`) reach it too. The grant has no narrower form in kagan v0.22.1.
+
+The issue stays open for the bundled editor: <https://github.com/kagan-sh/vscodium/issues/4>.
+
 ## Paths
 
 A relative path opens only inside the folder of the thread. An absolute path also opens inside
@@ -55,6 +72,8 @@ kagan or turn the plugin off, the process stops at the same time.
 
 The plugin starts the server with `--accept-server-license-terms`. Read the VSCodium license terms
 before you approve the plugin.
+
+Not verified on Windows. kagan starts `codium` with `Command::new` on the full path to `codium.cmd`. Rust still runs `.cmd` files (rust-lang/rust#123728 was closed as not planned), but it refuses arguments that contain shell metacharacters. Whether a correct install starts is untested.
 
 ## Remote hosts
 

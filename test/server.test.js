@@ -5,19 +5,25 @@ import {
   PORT_SPAN,
   RETIRE_MS,
   START_DEADLINE_MS,
+  StartFailure,
   bringUp,
   connectionToken,
+  crashNotice,
   endedFailure,
   failureDetail,
   isNotGranted,
   notFoundDetail,
+  outputTail,
   portBusy,
   portOrder,
+  refineStart,
+  refinedKind,
   retired,
   scrub,
   serveWebArgs,
   serverFolders,
   startExpired,
+  versionLooksRight,
   versionReady,
   versionUrl,
 } from '../server.js';
@@ -127,9 +133,35 @@ function controlledStarts(answering = new Set()) {
     },
     clock,
     deadlineMs: START_DEADLINE_MS,
+    // No test here ends a start for the probe to answer, so a probe call would be a bug.
+    probe: async () => { throw new Error('the launcher probe ran without an ended start'); },
   });
   return { answering, ended, launched, env, mostAlive: () => mostAlive };
 }
+
+function endedStart(probe) {
+  const world = controlledStarts();
+  const base = world.env(null);
+  return {
+    ...base,
+    probe,
+    launch: (port) => {
+      const attempt = base.launch(port);
+      world.ended.set(attempt, { result: { exitCode: 1, stdout: '', stderr: 'boom' } });
+      return attempt;
+    },
+  };
+}
+
+test('bringUp names the launcher when a start ended and codium answers no version', async () => {
+  const env = endedStart(async () => ({ exitCode: 0, stdout: '', stderr: '' }));
+  await assert.rejects(bringUp(env), (error) => error.kind === 'launcher');
+});
+
+test('bringUp keeps the start kind when the codium that ended answers its version', async () => {
+  const env = endedStart(async () => ({ exitCode: 0, stdout: '1.143.17232', stderr: '' }));
+  await assert.rejects(bringUp(env), (error) => error.kind === 'start');
+});
 
 test('a timed-out start is kept: later tries wait on that process, and no second server is alive with it', async () => {
   const world = controlledStarts();
@@ -173,6 +205,22 @@ test('an ended start says which plain kind it was, and keeps the reason for the 
   assert.equal(failed.detail.includes('b'.repeat(32)), false);
 });
 
+test('a start that ended during startup shows its output, which is the #4 case', () => {
+  const attempt = { port: FIRST_PORT, token: 'c'.repeat(32), startedAt: 0, promise: null };
+  const ended = endedFailure(attempt, {
+    result: {
+      exitCode: 1,
+      stdout: '',
+      stderr: 'Failed to connect to Wayland display :0.\nThe platform failed to initialize. Exiting.',
+    },
+  });
+  assert.match(ended.notice, /VSCodium stopped \(exit code 1\)/);
+  assert.match(ended.notice, /Failed to connect to Wayland display :0\./);
+  assert.match(ended.notice, /The platform failed to initialize\. Exiting\./);
+  assert.equal(endedFailure(attempt, { error: new Error('spawn codium ENOENT: not found') }).notice, undefined);
+  assert.equal(endedFailure(attempt, { result: { exitCode: 1, stdout: '', stderr: 'EADDRINUSE 47321' } }).notice, undefined);
+});
+
 test('a busy port is not a missing editor', () => {
   assert.equal(portBusy('could not start server on the given host/port: Address already in use (os error 48)'), true);
   assert.equal(portBusy('Error: listen EADDRINUSE: address already in use 127.0.0.1:47321'), true);
@@ -189,4 +237,78 @@ test('raw process output and the connection token go to the log, with the token 
 
 test('a missing codium command keeps its reason in the log', () => {
   assert.match(notFoundDetail(new Error('spawn codium ENOENT')), /Could not start codium: spawn codium ENOENT/);
+});
+
+test('a stopped editor shows the exit code and the last lines of stderr', () => {
+  const notice = crashNotice(
+    'Web UI available at http://127.0.0.1:47321',
+    `Failed to connect to Wayland display :0.\nThe platform failed to initialize. Exiting.\n${token}`,
+    1,
+    token,
+  );
+  assert.match(notice, /VSCodium stopped \(exit code 1\)\. Press Try again\./);
+  assert.match(notice, /Failed to connect to Wayland display :0\./);
+  assert.match(notice, /The platform failed to initialize\. Exiting\./);
+  assert.equal(notice.includes(token), false, 'the connection token is scrubbed');
+  assert.equal(notice.includes('Web UI available'), false, 'stdout stays out when stderr has lines');
+});
+
+test('a crash with no exit code says none, falls back to stdout, and stays short', () => {
+  const notice = crashNotice('line one\nline two\nline three', '', null, token);
+  assert.match(notice, /exit code none/);
+  assert.match(notice, /line three/);
+  assert.equal(notice.split('\n').length, 4, 'the status line and three lines at most');
+  assert.ok(outputTail('', '', token).length === 0);
+  assert.equal(outputTail('', 'a\nb\nc\nd\ne', token).join('|'), 'c|d|e', 'the panel keeps its last three lines');
+  const long = outputTail('', 'x'.repeat(500), token, 5, 20);
+  assert.equal(long.length, 1);
+  assert.equal(long[0].length, 21, 'a long line is cut, with an ellipsis');
+  assert.equal(outputTail('', 'a\n\nb\n', token).join('|'), 'a|b', 'blank lines are dropped');
+});
+
+test('the desktop codium is not mistaken for the CLI launcher', () => {
+  assert.equal(versionLooksRight('1.143.17232\nc072cf6\narm64', 0), true);
+  assert.equal(versionLooksRight('', 0), false, 'the Linux tarball root binary prints no version');
+  assert.equal(versionLooksRight('1.143.17232', 1), false);
+  assert.equal(versionLooksRight(undefined, 0), false);
+  assert.equal(versionLooksRight('', 0, '1.143.17232'), true, 'a CLI that prints its version to stderr is still the launcher');
+  assert.equal(versionLooksRight('', 0, 'codium: no version'), false);
+
+  const wrong = { exitCode: 0, stdout: '', stderr: '' };
+  const right = { exitCode: 0, stdout: '1.143.17232' };
+  assert.equal(refinedKind('start', wrong), 'launcher');
+  assert.equal(refinedKind('start', right), 'start');
+  assert.equal(refinedKind('start', { exitCode: 0, stdout: '', stderr: '1.143.17232' }), 'start');
+  assert.equal(refinedKind('start', { exitCode: null, stdout: '' }), 'start', 'a probe that never answered proves nothing');
+  assert.equal(refinedKind('missing', wrong), 'missing', 'a missing command stays not found');
+  assert.equal(refinedKind('port', wrong), 'port');
+  assert.equal(refinedKind('timeout', wrong), 'timeout', 'a stuck process keeps its own wait');
+});
+
+test('an ended start is renamed to the launcher only when the probe answered without a version', async () => {
+  const failed = new StartFailure('start', 'exit code 1\nboom', 'VSCodium stopped (exit code 1).');
+  const probe = (answer) => async () => answer;
+
+  const named = await refineStart(failed, probe({ exitCode: 0, stdout: '', stderr: '' }));
+  assert.ok(named instanceof StartFailure);
+  assert.equal(named.kind, 'launcher');
+  assert.equal(named.detail, 'exit code 1\nboom', 'the log keeps the start detail');
+  assert.equal(named.notice, undefined, 'the panel shows the launcher fix, not the crash tail');
+
+  const unanswered = await refineStart(failed, probe({ exitCode: null, stdout: '', stderr: '' }));
+  assert.equal(unanswered, failed, 'a probe that never answered is not the launcher');
+
+  const right = await refineStart(failed, probe({ exitCode: 0, stdout: '', stderr: '1.143.17232' }));
+  assert.equal(right, failed, 'a CLI that prints its version to stderr is not renamed');
+
+  const timeout = new StartFailure('timeout', 'no answer from the server');
+  assert.equal(
+    await refineStart(timeout, async () => { throw new Error('a timeout is never probed'); }),
+    timeout,
+  );
+  const plain = new Error('boom');
+  assert.equal(
+    await refineStart(plain, async () => { throw new Error('a plain error is never probed'); }),
+    plain,
+  );
 });

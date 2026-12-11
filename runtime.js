@@ -11,6 +11,7 @@ import {
   StartFailure,
   bringUp,
   connectionToken,
+  crashNotice,
   failureDetail,
   isNotGranted,
   portOrder,
@@ -41,7 +42,7 @@ let stuck = null;
 /** @type {Map<StartAttempt, Ended>} */
 const ended = new Map();
 
-/** The newest panel, told when the server is ready, retires or stops. @type {((event: { kind: 'ready' } | { kind: 'retired' } | { kind: 'stopped', detail: string }) => void) | null} */
+/** The newest panel, told when the server is ready, retires or stops. @type {((event: { kind: 'ready' } | { kind: 'retired' } | { kind: 'stopped', detail: string, notice?: string }) => void) | null} */
 let listener = null;
 
 /** The plugin's own context, for the timer a start waits on. A panel view can be replaced. @type {import('gpui-kit').AsyncContext | null} */
@@ -52,7 +53,7 @@ export function setContext(cx) {
   pluginCx = cx;
 }
 
-/** @param {(event: { kind: 'ready' } | { kind: 'retired' } | { kind: 'stopped', detail: string }) => void} notify */
+/** @param {(event: { kind: 'ready' } | { kind: 'retired' } | { kind: 'stopped', detail: string, notice?: string }) => void} notify */
 export function listenServer(notify) {
   listener = notify;
 }
@@ -107,6 +108,7 @@ async function boot(cx) {
       ended: (attempt) => ended.get(attempt) ?? null,
     },
     deadlineMs: START_DEADLINE_MS,
+    probe: launcherProbe,
   });
   if ('stuck' in outcome) {
     stuck = outcome.stuck;
@@ -116,6 +118,20 @@ async function boot(cx) {
   localStorage.setItem('port', String(outcome.server.port));
   watch(outcome.server);
   return outcome.server;
+}
+
+/**
+ * What `codium --version` says, asked only after a start has ended. A timeout or a throw answers
+ * nothing, so it is not used to blame the launcher.
+ * @returns {Promise<{ exitCode: number | null, stdout: string, stderr: string }>}
+ */
+async function launcherProbe() {
+  try {
+    const result = await run('codium', ['--version'], { timeoutMs: 10_000 });
+    return { exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr };
+  } catch {
+    return { exitCode: null, stdout: '', stderr: '' };
+  }
 }
 
 /**
@@ -141,7 +157,10 @@ function watch(attempt) {
     (result) => {
       if (running !== attempt) return;
       running = null;
-      listener?.({ kind: 'stopped', detail: failureDetail(`${result.stdout}\n${result.stderr}`, result.exitCode, attempt.token) });
+      const notice = crashNotice(result.stdout, result.stderr, result.exitCode, attempt.token);
+      // The log keeps the whole output of the crash; the panel keeps the tail.
+      const detail = failureDetail(`${result.stdout}\n${result.stderr}`, result.exitCode, attempt.token);
+      listener?.({ kind: 'stopped', detail, notice });
     },
     (error) => {
       if (running !== attempt) return;
@@ -204,4 +223,14 @@ export function kindOf(error) {
 /** @param {unknown} error */
 export function detailOf(error) {
   return error instanceof StartFailure ? error.detail : error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * The output-backed line a failed start carries, when it has one. A start that ended shows its exit
+ * code and last lines here; every other failure uses `panelText(kind)`.
+ * @param {unknown} error
+ * @returns {string | undefined}
+ */
+export function noticeOf(error) {
+  return error instanceof StartFailure ? error.notice : undefined;
 }

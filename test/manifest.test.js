@@ -78,5 +78,9 @@ test('the powers name plain programs on PATH, and the areas exist', () => {
   for (const entry of manifest.powers.run) {
     assert.match(entry.program, /^[a-z0-9_.-]+$/i, 'a run power is a program on PATH, not a path');
   }
+  const inherited = manifest.powers.run
+    .filter((/** @type {{ env?: string }} */ entry) => entry.env === 'inherit')
+    .map((/** @type {{ program: string }} */ entry) => entry.program);
+  assert.deepEqual(inherited, ['codium'], 'the editor gets the host environment, so the Wayland hint reaches it');
   assert.deepEqual(manifest.powers.areas, ['process', 'threads']);
 });

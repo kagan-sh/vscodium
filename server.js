@@ -41,18 +41,20 @@ export function retired(startedAt, now, limitMs = RETIRE_MS) {
   return now - startedAt >= limitMs;
 }
 
-/** A failed start. `kind` picks the panel text. `detail` goes to the log only. */
+/** A failed start. `kind` picks the panel text. `detail` goes to the log only. `notice` is the
+ * output-backed line the panel shows instead of `panelText(kind)`, when the start ended. */
 export class StartFailure extends Error {
-  /** @param {FailureKind} kind @param {string} detail */
-  constructor(kind, detail) {
+  /** @param {FailureKind} kind @param {string} detail @param {string} [notice] */
+  constructor(kind, detail, notice) {
     super(kind);
     this.name = 'StartFailure';
     this.kind = kind;
     this.detail = detail;
+    this.notice = notice;
   }
 }
 
-/** The panel message a failure picks. @typedef {'start'|'missing'|'denied'|'port'|'timeout'|'stopped'|'folder'} FailureKind */
+/** The panel message a failure picks. @typedef {'start'|'missing'|'launcher'|'denied'|'port'|'timeout'|'stopped'|'folder'} FailureKind */
 
 /**
  * @typedef {{ port: number, token: string, startedAt: number, promise: Promise<{ exitCode: number | null, stdout: string, stderr: string }> }} StartAttempt
@@ -94,15 +96,21 @@ export function endedFailure(attempt, ended) {
     if (/not found/i.test(raw)) return new StartFailure('missing', notFoundDetail(ended.error));
     return new StartFailure('start', raw);
   }
-  const output = `${ended.result.stdout}\n${ended.result.stderr}`;
+  const { stdout, stderr, exitCode } = ended.result;
+  const output = `${stdout}\n${stderr}`;
   if (portBusy(output)) return new StartFailure('port', 'another listener answers on the port');
-  return new StartFailure('start', failureDetail(output, ended.result.exitCode, attempt.token));
+  // A start that ended is the #4 case: its own last lines are the only clue, so the panel shows them.
+  return new StartFailure(
+    'start',
+    failureDetail(output, exitCode, attempt.token),
+    crashNotice(stdout, stderr, exitCode, attempt.token),
+  );
 }
 
 /**
  * Brings up exactly one server. A start that timed out is kept, and the next start waits on that same process.
  * A new process is launched only after the kept one has ended, so two servers are never alive together.
- * @param {{ stuck: StartAttempt | null, ports: number[], launch: (port: number) => StartAttempt, clock: StartClock, deadlineMs: number }} env
+ * @param {{ stuck: StartAttempt | null, ports: number[], launch: (port: number) => StartAttempt, clock: StartClock, deadlineMs: number, probe: () => Promise<{ exitCode: number | null, stdout: string, stderr?: string }> }} env
  * @returns {Promise<{ server: StartAttempt } | { stuck: StartAttempt }>} `server` answers; `stuck` timed out and still runs
  */
 export async function bringUp(env) {
@@ -124,10 +132,10 @@ export async function bringUp(env) {
     if (ran.outcome === 'ready') return { server: attempt };
     if (ran.outcome === 'timeout') return { stuck: attempt };
     const failure = endedFailure(attempt, ran.ended);
-    if (failure.kind !== 'port') throw failure;
+    if (failure.kind !== 'port') throw await refineStart(failure, env.probe);
     last = failure;
   }
-  throw last;
+  throw await refineStart(last, env.probe);
 }
 
 /**
@@ -278,4 +286,85 @@ export function notFoundDetail(error) {
  */
 export function failureDetail(output, exitCode, token) {
   return `exit code ${exitCode ?? 'none'}\n${scrub(output || '', token)}`;
+}
+
+/**
+ * The last lines of the child's stderr, or of its stdout when stderr is empty: enough to name a
+ * crash without pasting a whole log into a panel. Each line is cut short and the token removed.
+ * @param {string} stdout
+ * @param {string} stderr
+ * @param {string} token
+ * @param {number} [lines]
+ * @param {number} [width]
+ * @returns {string[]}
+ */
+export function outputTail(stdout, stderr, token, lines = 3, width = 120) {
+  const split = (text) => scrub(String(text || ''), token)
+    .split(/\r?\n/)
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim() !== '');
+  const stderrTail = split(stderr);
+  return (stderrTail.length > 0 ? stderrTail : split(stdout))
+    .slice(-lines)
+    .map((line) => (line.length > width ? `${line.slice(0, width)}…` : line));
+}
+
+/**
+ * What the panel shows and the log keeps when the server exits: the exit code and the last lines of
+ * its output. "VSCodium stopped" alone says nothing a person can act on; "exit code 1" and Electron's
+ * own last line do.
+ * @param {string} stdout
+ * @param {string} stderr
+ * @param {number | null | undefined} exitCode
+ * @param {string} token
+ * @returns {string}
+ */
+export function crashNotice(stdout, stderr, exitCode, token) {
+  const code = exitCode === null || exitCode === undefined ? 'none' : String(exitCode);
+  return [`VSCodium stopped (exit code ${code}). Press Try again.`, ...outputTail(stdout, stderr, token)].join('\n');
+}
+
+/**
+ * Whether `codium --version` answered like the CLI launcher. The Linux tarball holds two files: the
+ * top-level `codium` starts the desktop app and prints no version, while `bin/codium` is the
+ * launcher that passes `serve-web` through. A CLI that prints its version to stderr is still right.
+ * @param {unknown} stdout
+ * @param {number | null} exitCode
+ * @param {unknown} [stderr]
+ * @returns {boolean}
+ */
+export function versionLooksRight(stdout, exitCode, stderr = '') {
+  const text = `${typeof stdout === 'string' ? stdout : ''}\n${typeof stderr === 'string' ? stderr : ''}`;
+  return exitCode === 0 && /\d+\.\d+\.\d+/.test(text);
+}
+
+/**
+ * A start that ended without serving, on a machine whose `codium --version` does not answer like the
+ * launcher, is the desktop binary. The panel then names the file to put on PATH instead of asking
+ * for a retry that cannot work. A missing command and a stuck process keep their own message, and a
+ * probe that never answered proves nothing.
+ * @param {FailureKind} kind
+ * @param {{ exitCode: number | null, stdout: string, stderr?: string }} probe
+ * @returns {FailureKind}
+ */
+export function refinedKind(kind, probe) {
+  if (kind !== 'start') return kind;
+  // A probe that timed out or threw answered nothing, so it cannot prove the launcher wrong.
+  if (probe.exitCode === null) return kind;
+  return versionLooksRight(probe.stdout, probe.exitCode, probe.stderr) ? kind : 'launcher';
+}
+
+/**
+ * A start that ended from the wrong `codium` is renamed for the panel. Only an ended start is probed:
+ * a missing command is already "not found", and a stuck process keeps its own wait, because a retry
+ * would queue behind it. The probe is passed in, so `node --test` can prove both branches.
+ * @param {unknown} error
+ * @param {() => Promise<{ exitCode: number | null, stdout: string, stderr?: string }>} probe
+ * @returns {Promise<unknown>}
+ */
+export async function refineStart(error, probe) {
+  if (!(error instanceof StartFailure) || error.kind !== 'start') return error;
+  const answer = await probe();
+  // The launcher text is the fix here, so the crash tail stays in the log instead of the panel.
+  return refinedKind(error.kind, answer) === 'launcher' ? new StartFailure('launcher', error.detail) : error;
 }
