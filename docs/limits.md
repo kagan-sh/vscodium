@@ -34,6 +34,22 @@ The editor keeps its theme and its window state across opens on macOS 14 or late
 Linux, kagan ignores the page store and the page stays private, so the editor starts with its
 default theme at each open.
 
+## Bundled editor
+
+The panel starts the VSCodium on PATH. It does not download its own copy. Three kagan host limits
+stand in the way, and each is a kagan core power rather than a plugin change:
+
+- **Download.** A plugin `fetch` stops at 8 MiB per response, and `fs.writeFile` at 8 MiB per file,
+  with no append. The smallest VSCodium release asset is about 8.5 MB and the desktop build about
+  200 MB.
+- **Launch.** `powers.run` takes a program name found on PATH; a program inside the plugin data
+  folder is refused when the plugin is checked.
+- **Environment.** A started program gets an empty environment and `process.run` has no option to
+  pass one, so the Linux Wayland hint (`ELECTRON_OZONE_PLATFORM_HINT=x11`) comes from the shell that
+  starts kagan.
+
+The issue stays open for the bundled editor: <https://github.com/kagan-sh/vscodium/issues/4>.
+
 ## Paths
 
 A relative path opens only inside the folder of the thread. An absolute path also opens inside

@@ -7,17 +7,21 @@ import {
   START_DEADLINE_MS,
   bringUp,
   connectionToken,
+  crashNotice,
   endedFailure,
   failureDetail,
   isNotGranted,
   notFoundDetail,
+  outputTail,
   portBusy,
   portOrder,
+  refinedKind,
   retired,
   scrub,
   serveWebArgs,
   serverFolders,
   startExpired,
+  versionLooksRight,
   versionReady,
   versionUrl,
 } from '../server.js';
@@ -189,4 +193,45 @@ test('raw process output and the connection token go to the log, with the token 
 
 test('a missing codium command keeps its reason in the log', () => {
   assert.match(notFoundDetail(new Error('spawn codium ENOENT')), /Could not start codium: spawn codium ENOENT/);
+});
+
+test('a stopped editor shows the exit code and the last lines of stderr', () => {
+  const notice = crashNotice(
+    'Web UI available at http://127.0.0.1:47321',
+    `Failed to connect to Wayland display :0.\nThe platform failed to initialize. Exiting.\n${token}`,
+    1,
+    token,
+  );
+  assert.match(notice, /VSCodium stopped \(exit code 1\)\. Press Try again\./);
+  assert.match(notice, /Failed to connect to Wayland display :0\./);
+  assert.match(notice, /The platform failed to initialize\. Exiting\./);
+  assert.equal(notice.includes(token), false, 'the connection token is scrubbed');
+  assert.equal(notice.includes('Web UI available'), false, 'stdout stays out when stderr has lines');
+});
+
+test('a crash with no exit code says none, falls back to stdout, and stays short', () => {
+  const notice = crashNotice('line one\nline two\nline three', '', null, token);
+  assert.match(notice, /exit code none/);
+  assert.match(notice, /line three/);
+  assert.equal(notice.split('\n').length, 4, 'the status line and three lines at most');
+  assert.ok(outputTail('', '', token).length === 0);
+  const long = outputTail('', 'x'.repeat(500), token, 5, 20);
+  assert.equal(long.length, 1);
+  assert.equal(long[0].length, 21, 'a long line is cut, with an ellipsis');
+  assert.equal(outputTail('', 'a\n\nb\n', token).join('|'), 'a|b', 'blank lines are dropped');
+});
+
+test('the desktop codium is not mistaken for the CLI launcher', () => {
+  assert.equal(versionLooksRight('1.143.17232\nc072cf6\narm64', 0), true);
+  assert.equal(versionLooksRight('', 0), false, 'the Linux tarball root binary prints no version');
+  assert.equal(versionLooksRight('1.143.17232', 1), false);
+  assert.equal(versionLooksRight(undefined, 0), false);
+
+  const wrong = { exitCode: 0, stdout: '' };
+  const right = { exitCode: 0, stdout: '1.143.17232' };
+  assert.equal(refinedKind('start', wrong), 'launcher');
+  assert.equal(refinedKind('start', right), 'start');
+  assert.equal(refinedKind('missing', wrong), 'missing', 'a missing command stays not found');
+  assert.equal(refinedKind('port', wrong), 'port');
+  assert.equal(refinedKind('timeout', wrong), 'timeout', 'a stuck process keeps its own wait');
 });

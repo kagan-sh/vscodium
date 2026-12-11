@@ -14,7 +14,8 @@ export const STARTUP_TIMEOUT = 'VSCodium took too long to start. Press Try again
 /** @type {Record<FailureKind, string>} */
 const PANEL_TEXT = {
   start: 'VSCodium did not start. Press Try again.',
-  missing: 'VSCodium was not found on this computer. Install VSCodium, then in VSCodium run "Shell Command: Install \'codium\' command in PATH". Then press Try again.',
+  missing: 'VSCodium was not found on this computer. Install VSCodium, then in VSCodium run "Shell Command: Install \'codium\' command in PATH". On Linux that puts the CLI launcher bin/codium on PATH. Then press Try again.',
+  launcher: 'The "codium" on PATH is not the CLI launcher. Put the VSCodium install\'s bin/codium on PATH (bin/codium.cmd on Windows), then press Try again.',
   denied: "VSCodium cannot use a permission it needs yet. Approve this plugin's permissions, then press Try again.",
   port: 'Another program is using a port VSCodium needs. Close it, then press Try again.',
   timeout: STARTUP_TIMEOUT,

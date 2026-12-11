@@ -52,7 +52,7 @@ export class StartFailure extends Error {
   }
 }
 
-/** The panel message a failure picks. @typedef {'start'|'missing'|'denied'|'port'|'timeout'|'stopped'|'folder'} FailureKind */
+/** The panel message a failure picks. @typedef {'start'|'missing'|'launcher'|'denied'|'port'|'timeout'|'stopped'|'folder'} FailureKind */
 
 /**
  * @typedef {{ port: number, token: string, startedAt: number, promise: Promise<{ exitCode: number | null, stdout: string, stderr: string }> }} StartAttempt
@@ -278,4 +278,65 @@ export function notFoundDetail(error) {
  */
 export function failureDetail(output, exitCode, token) {
   return `exit code ${exitCode ?? 'none'}\n${scrub(output || '', token)}`;
+}
+
+/**
+ * The last lines of the child's stderr, or of its stdout when stderr is empty: enough to name a
+ * crash without pasting a whole log into a panel. Each line is cut short and the token removed.
+ * @param {string} stdout
+ * @param {string} stderr
+ * @param {string} token
+ * @param {number} [lines]
+ * @param {number} [width]
+ * @returns {string[]}
+ */
+export function outputTail(stdout, stderr, token, lines = 5, width = 200) {
+  const split = (text) => scrub(String(text || ''), token)
+    .split(/\r?\n/)
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim() !== '');
+  const stderrTail = split(stderr);
+  return (stderrTail.length > 0 ? stderrTail : split(stdout))
+    .slice(-lines)
+    .map((line) => (line.length > width ? `${line.slice(0, width)}…` : line));
+}
+
+/**
+ * What the panel shows and the log keeps when the server exits: the exit code and the last lines of
+ * its output. "VSCodium stopped" alone says nothing a person can act on; "exit code 1" and Electron's
+ * own last line do.
+ * @param {string} stdout
+ * @param {string} stderr
+ * @param {number | null | undefined} exitCode
+ * @param {string} token
+ * @returns {string}
+ */
+export function crashNotice(stdout, stderr, exitCode, token) {
+  const code = exitCode === null || exitCode === undefined ? 'none' : String(exitCode);
+  return [`VSCodium stopped (exit code ${code}). Press Try again.`, ...outputTail(stdout, stderr, token)].join('\n');
+}
+
+/**
+ * Whether `codium --version` answered like the CLI launcher. The Linux tarball holds two files: the
+ * top-level `codium` starts the desktop app and prints no version, while `bin/codium` is the
+ * launcher that passes `serve-web` through.
+ * @param {unknown} stdout
+ * @param {number | null} exitCode
+ * @returns {boolean}
+ */
+export function versionLooksRight(stdout, exitCode) {
+  return exitCode === 0 && /\d+\.\d+\.\d+/.test(typeof stdout === 'string' ? stdout : '');
+}
+
+/**
+ * A start that ended without serving, on a machine whose `codium --version` does not answer like the
+ * launcher, is the desktop binary. The panel then names the file to put on PATH instead of asking
+ * for a retry that cannot work. A missing command and a stuck process keep their own message.
+ * @param {FailureKind} kind
+ * @param {{ exitCode: number | null, stdout: string }} probe
+ * @returns {FailureKind}
+ */
+export function refinedKind(kind, probe) {
+  if (kind !== 'start') return kind;
+  return versionLooksRight(probe.stdout, probe.exitCode) ? kind : 'launcher';
 }

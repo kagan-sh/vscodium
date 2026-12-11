@@ -58,7 +58,7 @@ export class OpenPanel extends View {
     this.targets = { pin: null, honoured: '' };
     listenServer((event) => {
       if (event.kind === 'stopped') {
-        this.showFailure('stopped', event.detail);
+        this.showFailure('stopped', event.detail, event.notice);
         return;
       }
       // A retired server cannot answer, so the panel says it is starting the next one meanwhile.
@@ -88,15 +88,16 @@ export class OpenPanel extends View {
    * server cannot paint over it with a page from a process that has stopped.
    * @param {import('./server.js').FailureKind} kind
    * @param {string} detail
+   * @param {string} [notice] the line to show, when the failure has one a person can act on
    */
-  showFailure(kind, detail) {
+  showFailure(kind, detail, notice = panelText(kind)) {
     this.generation += 1;
     log('error', detail || kind);
     this.page = '';
     this.shown = null;
     this.failed = true;
     this.busy = false;
-    this.status = panelText(kind);
+    this.status = notice;
     this.cx.notify();
   }
 
@@ -215,7 +216,13 @@ export class OpenPanel extends View {
       .justify_center()
       .p_4()
       .gap_3()
-      .child(div().id('vscodium-status').w_full().text_center().child(this.status || STARTING));
+      .child(
+        v_flex()
+          .id('vscodium-status')
+          .w_full()
+          .gap_1()
+          .children((this.status || STARTING).split('\n').map((line) => div().text_center().child(line))),
+      );
     if (this.failed) {
       column.child(
         new KgButton('try-again')

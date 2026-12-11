@@ -20,7 +20,7 @@ VSCodium is a plugin for [kagan](https://kagan.sh). It shows a VSCodium editor i
 ## Install
 
 1. Install VSCodium.
-2. In VSCodium, run **Shell Command: Install 'codium' command in PATH**.
+2. In VSCodium, run **Shell Command: Install 'codium' command in PATH**. On Linux, that puts the CLI launcher `bin/codium` on PATH. The top-level `codium` file in the Linux tarball starts the desktop app, ignores `serve-web` and prints no `--version`; the panel names it when it finds that file instead of the launcher.
 3. Run this command:
 
 ```bash
@@ -69,6 +69,34 @@ Approve these powers:
 | macOS | Yes | The editor keeps its theme and window state on macOS 14 or later. |
 | Linux | Yes | The editor starts with its default theme at each open. |
 | Windows | Yes | The plugin reads a path as written. The editor follows a link or junction inside the folder, so a file behind it can open, and a missing folder opens empty. The editor starts with its default theme at each open. |
+
+### Wayland
+
+The panel starts `codium serve-web`, which is Electron. On a Wayland session where Electron cannot
+open its display (Hyprland, for example) the start fails with "Failed to connect to Wayland display".
+Start kagan itself with:
+
+```bash
+ELECTRON_OZONE_PLATFORM_HINT=x11 kagan
+```
+
+The hint is read by the editor process from its environment. A kagan plugin cannot set an
+environment variable for a process it starts, so this is a line in the shell that starts kagan.
+
+## Limits
+
+The panel runs the VSCodium you installed. It cannot download and run its own copy yet, because the
+kagan plugin host stops three parts of that:
+
+- **The download.** A plugin `fetch` gets at most 8 MiB per response, and the smallest VSCodium
+  release file is about 8.5 MB (the desktop build is about 200 MB). A plugin can also write at most
+  8 MiB per file, so it cannot save the archive either.
+- **The launch.** `powers.run` names programs on PATH. It cannot name a binary inside the plugin's
+  own data folder, so a copy the plugin downloaded could not be started.
+- **The environment.** A started program gets an empty environment, and `process.run` has no option
+  to pass one. The Linux Wayland hint above has to come from the shell that starts kagan.
+
+These need kagan core powers. [Limits](docs/limits.md) has the detail.
 
 ## Docs
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { NO_THREAD, STARTING, panelText, plainError } from '../text.js';
 
 test('the panel shows plain recovery text for every failure, never raw output', () => {
-  for (const kind of ['start', 'missing', 'denied', 'port', 'timeout', 'stopped', 'folder']) {
+  for (const kind of ['start', 'missing', 'launcher', 'denied', 'port', 'timeout', 'stopped', 'folder']) {
     const text = panelText(/** @type {any} */ (kind));
     assert.match(text, /Try again/, kind);
     assert.doesNotMatch(text, /exit code|stderr|stdout|ENOENT|EADDRINUSE|Error|tkn|\/Users|\/private|\/tmp/, kind);

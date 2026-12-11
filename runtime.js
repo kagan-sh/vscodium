@@ -11,9 +11,10 @@ import {
   StartFailure,
   bringUp,
   connectionToken,
-  failureDetail,
+  crashNotice,
   isNotGranted,
   portOrder,
+  refinedKind,
   retired,
   scrub,
   serveWebArgs,
@@ -41,7 +42,7 @@ let stuck = null;
 /** @type {Map<StartAttempt, Ended>} */
 const ended = new Map();
 
-/** The newest panel, told when the server is ready, retires or stops. @type {((event: { kind: 'ready' } | { kind: 'retired' } | { kind: 'stopped', detail: string }) => void) | null} */
+/** The newest panel, told when the server is ready, retires or stops. @type {((event: { kind: 'ready' } | { kind: 'retired' } | { kind: 'stopped', detail: string, notice?: string }) => void) | null} */
 let listener = null;
 
 /** The plugin's own context, for the timer a start waits on. A panel view can be replaced. @type {import('gpui-kit').AsyncContext | null} */
@@ -52,7 +53,7 @@ export function setContext(cx) {
   pluginCx = cx;
 }
 
-/** @param {(event: { kind: 'ready' } | { kind: 'retired' } | { kind: 'stopped', detail: string }) => void} notify */
+/** @param {(event: { kind: 'ready' } | { kind: 'retired' } | { kind: 'stopped', detail: string, notice?: string }) => void} notify */
 export function listenServer(notify) {
   listener = notify;
 }
@@ -96,18 +97,24 @@ export function ensureServer() {
 async function boot(cx) {
   const dirs = await serverDirs();
   const saved = Number(localStorage.getItem('port'));
-  const outcome = await bringUp({
-    stuck,
-    ports: portOrder(Number.isInteger(saved) ? saved : null),
-    launch: (port) => launch(port, dirs),
-    clock: {
-      now: () => Date.now(),
-      sleep: (ms) => sleep(cx, ms),
-      listening: (port) => answering(port),
-      ended: (attempt) => ended.get(attempt) ?? null,
-    },
-    deadlineMs: START_DEADLINE_MS,
-  });
+  /** @type {Awaited<ReturnType<typeof bringUp>>} */
+  let outcome;
+  try {
+    outcome = await bringUp({
+      stuck,
+      ports: portOrder(Number.isInteger(saved) ? saved : null),
+      launch: (port) => launch(port, dirs),
+      clock: {
+        now: () => Date.now(),
+        sleep: (ms) => sleep(cx, ms),
+        listening: (port) => answering(port),
+        ended: (attempt) => ended.get(attempt) ?? null,
+      },
+      deadlineMs: START_DEADLINE_MS,
+    });
+  } catch (error) {
+    throw await refineStart(error);
+  }
   if ('stuck' in outcome) {
     stuck = outcome.stuck;
     throw new StartFailure('timeout', 'no answer from the server before the deadline');
@@ -116,6 +123,33 @@ async function boot(cx) {
   localStorage.setItem('port', String(outcome.server.port));
   watch(outcome.server);
   return outcome.server;
+}
+
+/**
+ * A failed start from the wrong `codium` — the Linux tarball's desktop binary, not `bin/codium` —
+ * is named as that. Only a start that ended is asked: a missing command is already "not found",
+ * and a stuck process keeps its own wait, because a retry would queue behind it.
+ * @param {unknown} error
+ * @returns {Promise<unknown>}
+ */
+async function refineStart(error) {
+  if (!(error instanceof StartFailure) || error.kind !== 'start') return error;
+  const probe = await launcherProbe();
+  return refinedKind(error.kind, probe) === 'launcher' ? new StartFailure('launcher', error.detail) : error;
+}
+
+/**
+ * What `codium --version` says, asked only after a start has failed. A timeout answers nothing
+ * version-like, which is the same refusal the desktop binary gives.
+ * @returns {Promise<{ exitCode: number | null, stdout: string }>}
+ */
+async function launcherProbe() {
+  try {
+    const result = await run('codium', ['--version'], { timeoutMs: 10_000 });
+    return { exitCode: result.exitCode, stdout: result.stdout };
+  } catch {
+    return { exitCode: null, stdout: '' };
+  }
 }
 
 /**
@@ -141,7 +175,8 @@ function watch(attempt) {
     (result) => {
       if (running !== attempt) return;
       running = null;
-      listener?.({ kind: 'stopped', detail: failureDetail(`${result.stdout}\n${result.stderr}`, result.exitCode, attempt.token) });
+      const notice = crashNotice(result.stdout, result.stderr, result.exitCode, attempt.token);
+      listener?.({ kind: 'stopped', detail: notice, notice });
     },
     (error) => {
       if (running !== attempt) return;
