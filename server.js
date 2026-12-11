@@ -110,7 +110,7 @@ export function endedFailure(attempt, ended) {
 /**
  * Brings up exactly one server. A start that timed out is kept, and the next start waits on that same process.
  * A new process is launched only after the kept one has ended, so two servers are never alive together.
- * @param {{ stuck: StartAttempt | null, ports: number[], launch: (port: number) => StartAttempt, clock: StartClock, deadlineMs: number }} env
+ * @param {{ stuck: StartAttempt | null, ports: number[], launch: (port: number) => StartAttempt, clock: StartClock, deadlineMs: number, probe: () => Promise<{ exitCode: number | null, stdout: string, stderr?: string }> }} env
  * @returns {Promise<{ server: StartAttempt } | { stuck: StartAttempt }>} `server` answers; `stuck` timed out and still runs
  */
 export async function bringUp(env) {
@@ -132,10 +132,10 @@ export async function bringUp(env) {
     if (ran.outcome === 'ready') return { server: attempt };
     if (ran.outcome === 'timeout') return { stuck: attempt };
     const failure = endedFailure(attempt, ran.ended);
-    if (failure.kind !== 'port') throw failure;
+    if (failure.kind !== 'port') throw await refineStart(failure, env.probe);
     last = failure;
   }
-  throw last;
+  throw await refineStart(last, env.probe);
 }
 
 /**

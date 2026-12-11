@@ -133,9 +133,35 @@ function controlledStarts(answering = new Set()) {
     },
     clock,
     deadlineMs: START_DEADLINE_MS,
+    // No test here ends a start for the probe to answer, so a probe call would be a bug.
+    probe: async () => { throw new Error('the launcher probe ran without an ended start'); },
   });
   return { answering, ended, launched, env, mostAlive: () => mostAlive };
 }
+
+function endedStart(probe) {
+  const world = controlledStarts();
+  const base = world.env(null);
+  return {
+    ...base,
+    probe,
+    launch: (port) => {
+      const attempt = base.launch(port);
+      world.ended.set(attempt, { result: { exitCode: 1, stdout: '', stderr: 'boom' } });
+      return attempt;
+    },
+  };
+}
+
+test('bringUp names the launcher when a start ended and codium answers no version', async () => {
+  const env = endedStart(async () => ({ exitCode: 0, stdout: '', stderr: '' }));
+  await assert.rejects(bringUp(env), (error) => error.kind === 'launcher');
+});
+
+test('bringUp keeps the start kind when the codium that ended answers its version', async () => {
+  const env = endedStart(async () => ({ exitCode: 0, stdout: '1.143.17232', stderr: '' }));
+  await assert.rejects(bringUp(env), (error) => error.kind === 'start');
+});
 
 test('a timed-out start is kept: later tries wait on that process, and no second server is alive with it', async () => {
   const world = controlledStarts();

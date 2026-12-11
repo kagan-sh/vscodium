@@ -15,7 +15,6 @@ import {
   failureDetail,
   isNotGranted,
   portOrder,
-  refineStart,
   retired,
   scrub,
   serveWebArgs,
@@ -98,24 +97,19 @@ export function ensureServer() {
 async function boot(cx) {
   const dirs = await serverDirs();
   const saved = Number(localStorage.getItem('port'));
-  /** @type {Awaited<ReturnType<typeof bringUp>>} */
-  let outcome;
-  try {
-    outcome = await bringUp({
-      stuck,
-      ports: portOrder(Number.isInteger(saved) ? saved : null),
-      launch: (port) => launch(port, dirs),
-      clock: {
-        now: () => Date.now(),
-        sleep: (ms) => sleep(cx, ms),
-        listening: (port) => answering(port),
-        ended: (attempt) => ended.get(attempt) ?? null,
-      },
-      deadlineMs: START_DEADLINE_MS,
-    });
-  } catch (error) {
-    throw await refineStart(error, launcherProbe);
-  }
+  const outcome = await bringUp({
+    stuck,
+    ports: portOrder(Number.isInteger(saved) ? saved : null),
+    launch: (port) => launch(port, dirs),
+    clock: {
+      now: () => Date.now(),
+      sleep: (ms) => sleep(cx, ms),
+      listening: (port) => answering(port),
+      ended: (attempt) => ended.get(attempt) ?? null,
+    },
+    deadlineMs: START_DEADLINE_MS,
+    probe: launcherProbe,
+  });
   if ('stuck' in outcome) {
     stuck = outcome.stuck;
     throw new StartFailure('timeout', 'no answer from the server before the deadline');

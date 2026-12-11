@@ -47,7 +47,7 @@ stand in the way, and each is a kagan core power rather than a plugin change:
 A started program otherwise gets an allowlisted environment, not yours. This plugin asks for your
 whole environment for `codium` (`"env": "inherit"` in `kagan.json`, approved at install), so the
 Linux Wayland hint (`ELECTRON_OZONE_PLATFORM_HINT=x11`) set in the shell that starts kagan reaches
-`codium serve-web`.
+`codium serve-web`. The grant passes every variable kagan has to `codium`, its extensions included, so tokens in your environment and the AppImage's own variables (`APPDIR`, `APPIMAGE`) reach it too. The grant has no narrower form in kagan v0.22.1.
 
 The issue stays open for the bundled editor: <https://github.com/kagan-sh/vscodium/issues/4>.
 
@@ -73,10 +73,7 @@ kagan or turn the plugin off, the process stops at the same time.
 The plugin starts the server with `--accept-server-license-terms`. Read the VSCodium license terms
 before you approve the plugin.
 
-On Windows, kagan starts `codium` without a shell, and a `.cmd` launcher cannot run that way
-(`rust-lang/rust#123728`). A correct install can therefore still end in the start failure, and the
-`bin\codium.cmd` step in the panel text may not be enough. The gap is in the host: the launch is
-the same on every version of this plugin.
+Not verified on Windows. kagan starts `codium` with `Command::new` on the full path to `codium.cmd`. Rust still runs `.cmd` files (rust-lang/rust#123728 was closed as not planned), but it refuses arguments that contain shell metacharacters. Whether a correct install starts is untested.
 
 ## Remote hosts
 

@@ -31,7 +31,7 @@ Approve these powers:
 
 | Power | Why |
 | --- | --- |
-| Runs `codium` with your environment | Starts the editor server. With your environment, `ELECTRON_OZONE_PLATFORM_HINT=x11` set where kagan starts reaches it. |
+| Runs `codium` with your environment | Starts the editor server. With your environment, `ELECTRON_OZONE_PLATFORM_HINT=x11` set where kagan starts reaches it. The grant passes every variable kagan has to `codium`, its extensions included, so tokens in your environment and the AppImage's own variables (`APPDIR`, `APPIMAGE`) reach it too. The grant has no narrower form in kagan v0.22.1. |
 | Runs `realpath` | Finds where a file really is. Windows has no `realpath`. |
 | Runs `git` | Lists the worktrees of your folders. |
 | Talks to 127.0.0.1, ports 47321 to 47323 | Checks that the server is up. |
@@ -82,7 +82,7 @@ ELECTRON_OZONE_PLATFORM_HINT=x11 kagan
 
 The hint is read by the editor process from its environment. A started program gets an allowlisted
 environment, so the plugin asks for your whole environment for `codium` (`"env": "inherit"` in
-`kagan.json`, which you approve at install); a hint you set here then reaches `codium serve-web`.
+`kagan.json`, which you approve at install); a hint you set here then reaches `codium serve-web`. The grant passes every variable kagan has to `codium`, its extensions included, so tokens in your environment and the AppImage's own variables (`APPDIR`, `APPIMAGE`) reach it too. The grant has no narrower form in kagan v0.22.1.
 
 The desktop binary in the tarball can open a window on that session instead of exiting, and the panel
 cannot name it then. If a VSCodium window opens instead, PATH points at the desktop binary: close it
