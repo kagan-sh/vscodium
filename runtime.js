@@ -12,9 +12,10 @@ import {
   bringUp,
   connectionToken,
   crashNotice,
+  failureDetail,
   isNotGranted,
   portOrder,
-  refinedKind,
+  refineStart,
   retired,
   scrub,
   serveWebArgs,
@@ -113,7 +114,7 @@ async function boot(cx) {
       deadlineMs: START_DEADLINE_MS,
     });
   } catch (error) {
-    throw await refineStart(error);
+    throw await refineStart(error, launcherProbe);
   }
   if ('stuck' in outcome) {
     stuck = outcome.stuck;
@@ -126,29 +127,16 @@ async function boot(cx) {
 }
 
 /**
- * A failed start from the wrong `codium` — the Linux tarball's desktop binary, not `bin/codium` —
- * is named as that. Only a start that ended is asked: a missing command is already "not found",
- * and a stuck process keeps its own wait, because a retry would queue behind it.
- * @param {unknown} error
- * @returns {Promise<unknown>}
- */
-async function refineStart(error) {
-  if (!(error instanceof StartFailure) || error.kind !== 'start') return error;
-  const probe = await launcherProbe();
-  return refinedKind(error.kind, probe) === 'launcher' ? new StartFailure('launcher', error.detail) : error;
-}
-
-/**
- * What `codium --version` says, asked only after a start has failed. A timeout or a throw answers
+ * What `codium --version` says, asked only after a start has ended. A timeout or a throw answers
  * nothing, so it is not used to blame the launcher.
- * @returns {Promise<{ exitCode: number | null, stdout: string }>}
+ * @returns {Promise<{ exitCode: number | null, stdout: string, stderr: string }>}
  */
 async function launcherProbe() {
   try {
     const result = await run('codium', ['--version'], { timeoutMs: 10_000 });
-    return { exitCode: result.exitCode, stdout: result.stdout };
+    return { exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr };
   } catch {
-    return { exitCode: null, stdout: '' };
+    return { exitCode: null, stdout: '', stderr: '' };
   }
 }
 
@@ -176,7 +164,9 @@ function watch(attempt) {
       if (running !== attempt) return;
       running = null;
       const notice = crashNotice(result.stdout, result.stderr, result.exitCode, attempt.token);
-      listener?.({ kind: 'stopped', detail: notice, notice });
+      // The log keeps the whole output of the crash; the panel keeps the tail.
+      const detail = failureDetail(`${result.stdout}\n${result.stderr}`, result.exitCode, attempt.token);
+      listener?.({ kind: 'stopped', detail, notice });
     },
     (error) => {
       if (running !== attempt) return;

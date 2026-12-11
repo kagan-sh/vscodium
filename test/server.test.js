@@ -5,6 +5,7 @@ import {
   PORT_SPAN,
   RETIRE_MS,
   START_DEADLINE_MS,
+  StartFailure,
   bringUp,
   connectionToken,
   crashNotice,
@@ -15,6 +16,7 @@ import {
   outputTail,
   portBusy,
   portOrder,
+  refineStart,
   refinedKind,
   retired,
   scrub,
@@ -243,13 +245,44 @@ test('the desktop codium is not mistaken for the CLI launcher', () => {
   assert.equal(versionLooksRight('', 0), false, 'the Linux tarball root binary prints no version');
   assert.equal(versionLooksRight('1.143.17232', 1), false);
   assert.equal(versionLooksRight(undefined, 0), false);
+  assert.equal(versionLooksRight('', 0, '1.143.17232'), true, 'a CLI that prints its version to stderr is still the launcher');
+  assert.equal(versionLooksRight('', 0, 'codium: no version'), false);
 
-  const wrong = { exitCode: 0, stdout: '' };
+  const wrong = { exitCode: 0, stdout: '', stderr: '' };
   const right = { exitCode: 0, stdout: '1.143.17232' };
   assert.equal(refinedKind('start', wrong), 'launcher');
   assert.equal(refinedKind('start', right), 'start');
+  assert.equal(refinedKind('start', { exitCode: 0, stdout: '', stderr: '1.143.17232' }), 'start');
   assert.equal(refinedKind('start', { exitCode: null, stdout: '' }), 'start', 'a probe that never answered proves nothing');
   assert.equal(refinedKind('missing', wrong), 'missing', 'a missing command stays not found');
   assert.equal(refinedKind('port', wrong), 'port');
   assert.equal(refinedKind('timeout', wrong), 'timeout', 'a stuck process keeps its own wait');
+});
+
+test('an ended start is renamed to the launcher only when the probe answered without a version', async () => {
+  const failed = new StartFailure('start', 'exit code 1\nboom', 'VSCodium stopped (exit code 1).');
+  const probe = (answer) => async () => answer;
+
+  const named = await refineStart(failed, probe({ exitCode: 0, stdout: '', stderr: '' }));
+  assert.ok(named instanceof StartFailure);
+  assert.equal(named.kind, 'launcher');
+  assert.equal(named.detail, 'exit code 1\nboom', 'the log keeps the start detail');
+  assert.equal(named.notice, undefined, 'the panel shows the launcher fix, not the crash tail');
+
+  const unanswered = await refineStart(failed, probe({ exitCode: null, stdout: '', stderr: '' }));
+  assert.equal(unanswered, failed, 'a probe that never answered is not the launcher');
+
+  const right = await refineStart(failed, probe({ exitCode: 0, stdout: '', stderr: '1.143.17232' }));
+  assert.equal(right, failed, 'a CLI that prints its version to stderr is not renamed');
+
+  const timeout = new StartFailure('timeout', 'no answer from the server');
+  assert.equal(
+    await refineStart(timeout, async () => { throw new Error('a timeout is never probed'); }),
+    timeout,
+  );
+  const plain = new Error('boom');
+  assert.equal(
+    await refineStart(plain, async () => { throw new Error('a plain error is never probed'); }),
+    plain,
+  );
 });

@@ -73,6 +73,11 @@ kagan or turn the plugin off, the process stops at the same time.
 The plugin starts the server with `--accept-server-license-terms`. Read the VSCodium license terms
 before you approve the plugin.
 
+On Windows, kagan starts `codium` without a shell, and a `.cmd` launcher cannot run that way
+(`rust-lang/rust#123728`). A correct install can therefore still end in the start failure, and the
+`bin\codium.cmd` step in the panel text may not be enough. The gap is in the host: the launch is
+the same on every version of this plugin.
+
 ## Remote hosts
 
 The editor runs on the computer that runs kagan. The panel does not connect to an editor on

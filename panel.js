@@ -6,7 +6,7 @@ import { KgButton, WebView } from 'gpui-component';
 import { context, log, onContextChanged } from 'kagan/host';
 import { editorPageUrl } from './page.js';
 import { panelRequest, pinState } from './target.js';
-import { NO_THREAD, STARTING, panelText, plainError } from './text.js';
+import { NO_THREAD, STARTING, panelText, plainError, statusLines } from './text.js';
 import { ensureServer, detailOf, kindOf, listenServer, noticeOf, pending } from './runtime.js';
 import { threadFolder } from './workspace.js';
 
@@ -221,7 +221,7 @@ export class OpenPanel extends View {
           .id('vscodium-status')
           .w_full()
           .gap_1()
-          .children((this.status || STARTING).split('\n').map((line) => div().text_center().child(line))),
+          .children(statusLines(this.status).map((line) => div().text_center().child(line))),
       );
     if (this.failed) {
       column.child(

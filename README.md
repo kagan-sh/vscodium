@@ -20,7 +20,7 @@ VSCodium is a plugin for [kagan](https://kagan.sh). It shows a VSCodium editor i
 ## Install
 
 1. Install VSCodium.
-2. Put the CLI launcher `bin/codium` on PATH. On macOS, run **Shell Command: Install 'codium' command in PATH** in VSCodium; that command is macOS-only. On Linux, add the install's `bin` folder (for example `/opt/VSCodium-linux-x64/bin`) to PATH. The top-level `codium` file in the Linux tarball starts the desktop app, ignores `serve-web` and prints no `--version`; the panel names it when it finds that file instead of the launcher.
+2. Put the CLI launcher `bin/codium` on PATH. On macOS, run **Shell Command: Install 'codium' command in PATH** in VSCodium; that command is macOS-only. On Linux, add the install's `bin` folder (for example `/opt/VSCodium-linux-x64/bin`) to PATH. The top-level `codium` file in the Linux tarball starts the desktop app, ignores `serve-web` and prints no `--version`; when that file exits without printing a version, the panel names it instead of the launcher.
 3. Run this command:
 
 ```bash
@@ -83,6 +83,10 @@ ELECTRON_OZONE_PLATFORM_HINT=x11 kagan
 The hint is read by the editor process from its environment. A started program gets an allowlisted
 environment, so the plugin asks for your whole environment for `codium` (`"env": "inherit"` in
 `kagan.json`, which you approve at install); a hint you set here then reaches `codium serve-web`.
+
+The desktop binary in the tarball can open a window on that session instead of exiting, and the panel
+cannot name it then. If a VSCodium window opens instead, PATH points at the desktop binary: close it
+and add the install's `bin` folder.
 
 ## Limits
 

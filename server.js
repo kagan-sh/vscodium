@@ -327,13 +327,15 @@ export function crashNotice(stdout, stderr, exitCode, token) {
 /**
  * Whether `codium --version` answered like the CLI launcher. The Linux tarball holds two files: the
  * top-level `codium` starts the desktop app and prints no version, while `bin/codium` is the
- * launcher that passes `serve-web` through.
+ * launcher that passes `serve-web` through. A CLI that prints its version to stderr is still right.
  * @param {unknown} stdout
  * @param {number | null} exitCode
+ * @param {unknown} [stderr]
  * @returns {boolean}
  */
-export function versionLooksRight(stdout, exitCode) {
-  return exitCode === 0 && /\d+\.\d+\.\d+/.test(typeof stdout === 'string' ? stdout : '');
+export function versionLooksRight(stdout, exitCode, stderr = '') {
+  const text = `${typeof stdout === 'string' ? stdout : ''}\n${typeof stderr === 'string' ? stderr : ''}`;
+  return exitCode === 0 && /\d+\.\d+\.\d+/.test(text);
 }
 
 /**
@@ -342,12 +344,27 @@ export function versionLooksRight(stdout, exitCode) {
  * for a retry that cannot work. A missing command and a stuck process keep their own message, and a
  * probe that never answered proves nothing.
  * @param {FailureKind} kind
- * @param {{ exitCode: number | null, stdout: string }} probe
+ * @param {{ exitCode: number | null, stdout: string, stderr?: string }} probe
  * @returns {FailureKind}
  */
 export function refinedKind(kind, probe) {
   if (kind !== 'start') return kind;
   // A probe that timed out or threw answered nothing, so it cannot prove the launcher wrong.
   if (probe.exitCode === null) return kind;
-  return versionLooksRight(probe.stdout, probe.exitCode) ? kind : 'launcher';
+  return versionLooksRight(probe.stdout, probe.exitCode, probe.stderr) ? kind : 'launcher';
+}
+
+/**
+ * A start that ended from the wrong `codium` is renamed for the panel. Only an ended start is probed:
+ * a missing command is already "not found", and a stuck process keeps its own wait, because a retry
+ * would queue behind it. The probe is passed in, so `node --test` can prove both branches.
+ * @param {unknown} error
+ * @param {() => Promise<{ exitCode: number | null, stdout: string, stderr?: string }>} probe
+ * @returns {Promise<unknown>}
+ */
+export async function refineStart(error, probe) {
+  if (!(error instanceof StartFailure) || error.kind !== 'start') return error;
+  const answer = await probe();
+  // The launcher text is the fix here, so the crash tail stays in the log instead of the panel.
+  return refinedKind(error.kind, answer) === 'launcher' ? new StartFailure('launcher', error.detail) : error;
 }
