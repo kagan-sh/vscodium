@@ -14,6 +14,7 @@ test('the panel shows plain recovery text for every failure, never raw output', 
 
 test('a Linux start that never answers names the desktop binary that opened a window', () => {
   const linux = startupTimeout('linux');
+  assert.equal(linux, `VSCodium took too long to start. Press Try again.\n${DESKTOP_WINDOW_LINE}`, 'the Linux timeout carries the desktop window line');
   assert.match(linux, /took too long/);
   assert.match(linux, /Try again/);
   assert.match(linux, /window opens instead/);
